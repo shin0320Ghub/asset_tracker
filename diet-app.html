@@ -200,6 +200,17 @@ svg.i{width:22px;height:22px;flex:none}
 .ks-view{margin-top:12px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff}
 .ks-view iframe{display:block;width:100%;height:62vh;border:0}
 .ks-view img{display:block;width:100%;height:auto}
+.ks-ai{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--d) 14%,transparent);border:1px solid color-mix(in srgb,var(--d) 35%,transparent);color:var(--d);font-weight:700;font-size:14px;text-align:left}
+.ks-ai svg{width:18px;height:18px;flex:none}.ks-ai small{margin-left:auto;font-size:11px;font-weight:500;color:var(--sub)}
+.ka-items{display:grid;gap:6px}
+.ka-it{display:grid;grid-template-columns:1fr auto auto;gap:4px 10px;align-items:center;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.035)}
+.ka-n{font-size:13.5px}.ka-it b{font-size:14px}
+.ka-f{font-size:11px;font-weight:700;padding:1px 8px;border:1px solid;border-radius:999px;white-space:nowrap}
+.ka-it small{grid-column:1/-1;font-size:11.5px;color:var(--sub)}
+.ka-rel{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;margin-top:8px;font-size:13px;line-height:1.55}
+.ka-rel>div{padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04)}
+.ka-rel small{display:block;font-size:11px;font-weight:700;color:var(--d)}
+.ka-rel>span{color:var(--dim)}
 .empty-line{position:relative;color:var(--dim);font-size:13px;padding:0 16px 14px}
 
 .minis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
@@ -474,13 +485,15 @@ function sanitizeState(d){
   if(typeof d.hkLast==='string'&&/^[0-9/:（）日分 ]{1,40}$/.test(d.hkLast))o.hkLast=d.hkLast;
   if(d.adviceOk===1)o.adviceOk=1;
   if(d.mMode==='direct')o.mMode='direct';
+  if(d.kAiOk===1)o.kAiOk=1;
   if(Array.isArray(d.checkups)){
     const kt=/^(application\/pdf|image\/(jpeg|png|heic|heif|webp|gif))$/,okUrl=u=>{try{return typeof u==='string'&&u.length<=2000&&new URL(u).protocol==='https:'}catch(e){return false}};
     o.checkups=d.checkups.slice(0,300).filter(isObj).map(c=>{
       const year=Math.round(vNum(c.year,1950,2100)??0);if(!year)return null;
       const f=isObj(c.file)&&kt.test(c.file.type)?{name:vStr(c.file.name,120)||'結果',type:c.file.type,size:Math.round(vNum(c.file.size,0,50*1024*1024)??0)}:null;
       const url=okUrl(c.url)?c.url:'';if(!f&&!url)return null;
-      return {id:RE_ID.test(c.id)?c.id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),year,date:RE_DAY.test(c.date)?c.date:'',org:vStr(c.org,60),url,memo:vStr(c.memo,500),file:f};
+      const ai=isObj(c.ai)&&RE_DAY.test(c.ai.from)&&RE_DAY.test(c.ai.to)&&/^[0-9/: ]{1,20}$/.test(c.ai.at||'')?Object.assign(kaClean(c.ai),{from:c.ai.from,to:c.ai.to,at:c.ai.at,q:vStr(c.ai.q,200)}):null;
+      return {ai,id:RE_ID.test(c.id)?c.id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),year,date:RE_DAY.test(c.date)?c.date:'',org:vStr(c.org,60),url,memo:vStr(c.memo,500),file:f};
     }).filter(Boolean);
   }
   const la=d.lastAdvice;
@@ -904,7 +917,7 @@ const SYS=`あなたは日本の管理栄養士です。食事の写真または
 {"items":[{"name":"ごはん","grams":150,"kcal":234,"p":3.8,"f":0.5,"c":55.7}],"comment":"栄養バランスについて管理栄養士としての一言（60字以内）"}
 食べ物が写っていない場合は {"items":[],"comment":"食べ物が見つかりませんでした"} を返してください。`;
 async function geminiOnce(model,text,img,sys,gen){
-  const parts=[{text}];if(img)parts.push({inline_data:{mime_type:'image/jpeg',data:img}});
+  const parts=[{text}];if(img){const o=typeof img==='string'?{mime:'image/jpeg',data:img}:img;parts.push({inline_data:{mime_type:o.mime,data:o.data}})}
   const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',
     headers:{'content-type':'application/json','x-goog-api-key':S.geminiKey},
     body:JSON.stringify({systemInstruction:{parts:[{text:sys||SYS}]},contents:[{role:'user',parts}],generationConfig:Object.assign({temperature:0.2,responseMimeType:'application/json'},gen||{})})});
@@ -932,7 +945,8 @@ async function callGemini(text,img,sys,gen){
   throw new Error(d.error?.message||('HTTP '+r.status));
 }
 async function callClaude(text,img,sys,maxTok){
-  const content=img?[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:img}},{type:'text',text}]:text;
+  const o=img?(typeof img==='string'?{mime:'image/jpeg',data:img}:img):null;
+  const content=o?[o.mime==='application/pdf'?{type:'document',source:{type:'base64',media_type:'application/pdf',data:o.data}}:{type:'image',source:{type:'base64',media_type:o.mime,data:o.data}},{type:'text',text}]:text;
   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':S.apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
     body:JSON.stringify({model:S.model||'claude-sonnet-5-5',max_tokens:maxTok||1500,system:sys||SYS,messages:[{role:'user',content}]})});
   const d=await r.json().catch(()=>({}));
@@ -1433,6 +1447,7 @@ function viewKenshin(){
       <div class="ks-h"><div class="ks-ic">${IC.clip}</div><div class="ks-t"><b>${esc(x.org||'健康診断')}</b><small>${x.date?`${x.date.slice(0,4)}年${fmtDate(x.date)}`:`${x.year}年`}受診</small></div>
         <button class="ks-ed" onclick="kOpenEdit('${x.id}')" aria-label="編集">${IC.pen}</button></div>
       ${x.memo?`<p class="ks-memo">${esc(x.memo)}</p>`:''}
+      <button class="ks-ai" onclick="kaOpen('${x.id}')">${IC.doctor}<span>今の記録とあわせてコメント</span>${x.ai?`<small>前回 ${esc(x.ai.at)}</small>`:''}</button>
       <div class="ks-btns">${x.file?`<button class="btn" onclick="kView('${x.id}')">${IC.note}結果を見る<small>${ext}・${kSize(x.file.size)}</small></button>`:''}${x.url?`<button class="btn sub" onclick="kLink('${x.id}')">${IC.link}リンクを開く</button>`:''}</div>
     </section>`};
   return `<section class="card" style="--c:var(--d)">
@@ -1490,7 +1505,7 @@ async function kSave(){
       try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
     }else if(kEdit.removeFile&&kEdit.file){await FDB.del(kEdit.id)}
   }catch(e){toast('ファイルを保存できませんでした（空き容量を確認してください）');return}
-  const item={id:kEdit.id,year,date:date||'',org,url,memo,file};
+  const old=(S.checkups||[]).find(c=>c.id===kEdit.id);const item={id:kEdit.id,year,date:date||'',org,url,memo,file,ai:old&&old.ai||null};
   S.checkups=(S.checkups||[]).filter(c=>c.id!==kEdit.id).concat([item]);
   if(kYear!=='all')kYear=year;
   save();closeSheet();render();toast(kEdit.isNew?`${year}年の結果を登録しました`:'変更を保存しました');
@@ -1526,6 +1541,104 @@ async function kShare(id){
   const file=new File([blob],x.file.name||'健康診断結果',{type:x.file.type});
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:file.name});return}catch(e){if(e&&e.name==='AbortError')return}}
   const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+}
+
+
+/* ---- 健診結果 × 今の記録 のコメント（ボタンで起動） ---- */
+let kaSpan=30,kaBusy=false;
+const KA_SYS=`あなたは日本の管理栄養士で、健康診断の結果の読み方にも詳しい生活指導の専門家です。
+添付された健康診断の結果（PDFまたは写真）と、利用者がアプリに記録した最近の生活の集計（JSON）を読み、両方を結びつけたコメントを日本語で返してください。
+・健診の結果から、基準値の範囲外・要注意・要再検査などの項目を優先して読み取り、値と判定をそのまま書き写してください。読み取れない項目は書かないでください。値を推測で作らないでください。
+・健診の所見と、今の記録（血圧・体重・食事の内容やPFC・歩数）を具体的な数値で結びつけてください（例：健診でLDLが高め → 今の食事は脂質の割合が32％で目安より多い）。
+・健診を受けた日から時間がたっている場合は、その間の体重や血圧の変化にも触れてください。
+・提案は「明日からできる行動」にし、量や回数を示してください。
+・医学的な診断・病名の断定・薬の指示はしないでください。要再検査・要精密検査・要医療の項目がある場合や、家庭血圧の平均が135/85mmHg以上の場合は、医療機関の受診をはっきりすすめてください。
+・健診の結果ファイルがない場合は、メモと記録だけから答え、その旨をsummaryに書いてください。
+必ず次のJSONだけを出力し、前後に文章やコードブロックを付けないでください。
+{"summary":"全体のまとめ（2〜3文）","items":[{"name":"項目名","value":"値と単位","flag":"high|low|normal|unknown","note":"判定や基準（短く）"}],"relations":[{"title":"見出し","checkup":"健診で分かったこと（1文）","now":"今の記録で分かったこと（数値を含む1文）","comment":"両方をふまえたコメント（2文以内）"}],"advice":[{"area":"食事|運動|血圧|体重|睡眠・生活","title":"短い見出し","action":"明日からの具体的な行動（1文）"}],"answer":"質問への回答（質問がなければ空文字）","doctor":"受診・再検査についての一言（必要なければ空文字）","caution":"注意点（なければ空文字）"}
+itemsは最大12件（気になる項目を優先）、relationsは2〜4件、adviceは3〜5件。`;
+
+function kaClean(j){
+  const AR=['食事','運動','血圧','体重','睡眠・生活'],FL=['high','low','normal','unknown'];
+  const arr=(a,n)=>Array.isArray(a)?a.slice(0,n).filter(isObj):[];
+  return {summary:vStr(j&&j.summary,500),
+    items:arr(j&&j.items,14).map(i=>({name:vStr(i.name,40),value:vStr(i.value,40),flag:FL.includes(i.flag)?i.flag:'unknown',note:vStr(i.note,80)})).filter(i=>i.name),
+    relations:arr(j&&j.relations,5).map(r=>({title:vStr(r.title,60),checkup:vStr(r.checkup,200),now:vStr(r.now,200),comment:vStr(r.comment,300)})).filter(r=>r.title||r.comment),
+    advice:arr(j&&j.advice,6).map(a=>({area:AR.includes(a.area)?a.area:'睡眠・生活',title:vStr(a.title,60),action:vStr(a.action,200)})).filter(a=>a.title||a.action),
+    answer:vStr(j&&j.answer,600),doctor:vStr(j&&j.doctor,300),caution:vStr(j&&j.caution,300)};
+}
+function kaOpen(id){
+  const x=(S.checkups||[]).find(c=>c.id===id);if(!x)return;
+  const has=!!(S.provider==='claude'?S.apiKey:S.geminiKey);
+  openSheet(`<h3 style="display:flex;align-items:center;gap:8px"><span style="color:var(--d)">${IC.doctor}</span>健診と今の記録からコメント</h3>
+  <div class="muted">${esc(x.year)}年 ${esc(x.org||'健康診断')}${x.date?`（${fmtDate(x.date)}受診）`:''}の結果と、最近の血圧・体重・食事・歩数の記録をあわせて、管理栄養士の視点でコメントします。</div>
+  ${!x.file?`<div class="warnbox" style="background:rgba(242,193,78,.12);color:#F2D27A">この結果には<b>ファイルが登録されていない</b>ため、健診の数値は読み取れません。メモの内容と今の記録からコメントします。より詳しいコメントには、編集から結果のPDFか写真を登録してください。</div>`:''}
+  <label class="f">今の記録は、どの期間から？</label>
+  <div class="seg">${[[14,'直近14日'],[30,'直近30日'],[90,'直近90日']].map(([d,l])=>`<button class="${kaSpan===d?'on':''}" onclick="kaSpan=${d};kaOpen('${x.id}')">${l}</button>`).join('')}</div>
+  <label class="f">気になること（任意）<textarea class="field" id="kaq" rows="2" maxlength="200" placeholder="例：LDLを下げるには、食事で何に気をつければいい？"></textarea></label>
+  <div id="kaout"></div>
+  ${has?`<button class="btn" id="kago" style="margin-top:12px" onclick="kaRun('${x.id}')">コメントをもらう</button>`
+    :`<div class="warnbox" style="margin-top:12px">健診の結果を読み取るには、AIの設定が必要です。設定の「AIカロリー計算」でGeminiのキーを登録してください（無料）。</div>`}
+  ${x.ai?`<button class="btn sub" style="margin-top:8px" onclick="kaShow('${x.id}',true)">前回のコメントを見る（${esc(x.ai.at)}）</button>`:''}`);
+}
+function kaB64(blob){return new Promise((ok,ng)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>ng(r.error);r.readAsDataURL(blob)})}
+async function kaFilePart(x){
+  const blob=await FDB.get(x.id);if(!blob)return null;
+  if(x.file.type==='application/pdf'){
+    if(blob.size>14*1024*1024)throw new Error('PDFが大きすぎてAIに送れません（14MBまで）');
+    return {mime:'application/pdf',data:await kaB64(blob)};
+  }
+  // 写真は長い辺を1600pxに縮小して送る（読めない形式はそのまま）
+  try{
+    const url=URL.createObjectURL(blob),img=new Image();
+    await new Promise((ok,ng)=>{img.onload=ok;img.onerror=ng;img.src=url});
+    const s=Math.min(1,1600/Math.max(img.width,img.height)),cv=document.createElement('canvas');
+    cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);
+    return {mime:'image/jpeg',data:cv.toDataURL('image/jpeg',0.85).split(',')[1]};
+  }catch(e){if(blob.size>14*1024*1024)throw new Error('写真が大きすぎてAIに送れません');return {mime:x.file.type,data:await kaB64(blob)}}
+}
+async function kaRun(id){
+  if(kaBusy)return;
+  const x=(S.checkups||[]).find(c=>c.id===id);if(!x)return;
+  const to=TODAY(),from=addDays(to,-(kaSpan-1)),sum=advSummary(from,to);
+  const q=vStr(($('#kaq')||{}).value||'',200).trim();
+  if(!S.kAiOk){
+    if(!confirm(`健康診断の結果ファイルと、記録の集計（血圧・体重・食事・歩数・年齢・身長）を${S.provider==='claude'?'Anthropic（Claude）':'Google（Gemini）'}に送って、コメントを作ります。\n名前やメールアドレスは送りませんが、結果の用紙に名前などが写っている場合は、そのまま送られます。\n${S.provider==='claude'?'':'無料枠では、送った内容がGoogleのAI改善に使われる場合があります。\n'}よろしいですか？`))return;
+    S.kAiOk=1;save();
+  }
+  kaBusy=true;const btn=$('#kago');if(btn)btn.disabled=true;
+  $('#kaout').innerHTML=`<div class="loading"><div class="spin"></div>健診の結果と記録を読んでいます…（20〜40秒ほど）</div>`;
+  try{
+    const part=x.file?await kaFilePart(x):null;
+    const meta={健診:{年:x.year,受診日:x.date||null,種類:x.org||null,メモ:x.memo||null,結果ファイル:part?'添付あり':'なし',受診からの日数:x.date?Math.round((parse(to)-parse(x.date))/864e5):null},今日:to};
+    const text=`質問：${q||'なし'}\n健診の情報：${JSON.stringify(meta)}\n最近の記録の集計：${JSON.stringify(sum)}`;
+    const raw=S.provider==='claude'?await callClaude(text,part,KA_SYS,4000):await callGemini(text,part,KA_SYS,{temperature:0.3,maxOutputTokens:4000});
+    const t=raw.replace(/```json|```/g,'');const j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
+    const c=kaClean(j);if(!c.summary&&!c.relations.length&&!c.advice.length)throw new Error('コメントを読み取れませんでした');
+    const d=new Date();x.ai=Object.assign(c,{at:`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`,from,to,q});
+    save();kaShow(id,false);
+  }catch(e){
+    $('#kaout').innerHTML=`<div class="warnbox">コメントを作れませんでした：${esc(e.message||e)}</div>`;
+  }finally{kaBusy=false;if(btn)btn.disabled=false}
+}
+const KA_FL={high:['高め','var(--warn)'],low:['低め','var(--l)'],normal:['基準内','var(--pos)'],unknown:['—','var(--sub)']};
+function kaShow(id,isPast){
+  const x=(S.checkups||[]).find(c=>c.id===id);if(!x||!x.ai)return;const a=x.ai;
+  const html=`<div class="adv">
+    <div class="adv-meta">AIによるコメント・${esc(x.year)}年の健診 × ${esc(a.from.slice(5).replace('-','/'))}〜${esc(a.to.slice(5).replace('-','/'))}の記録・${esc(a.at)}作成</div>
+    ${a.summary?`<div class="adv-sum">${esc(a.summary)}</div>`:''}
+    ${a.items.length?`<div class="adv-h">健診で読み取った主な項目</div><div class="ka-items">${a.items.map(i=>`<div class="ka-it"><span class="ka-n">${esc(i.name)}</span><b class="num">${esc(i.value)}</b><span class="ka-f" style="color:${KA_FL[i.flag][1]};border-color:${KA_FL[i.flag][1]}">${KA_FL[i.flag][0]}</span>${i.note?`<small>${esc(i.note)}</small>`:''}</div>`).join('')}</div>`:''}
+    ${a.relations.length?`<div class="adv-h">健診と今の記録のつながり</div>${a.relations.map(r=>`<div class="adv-card" style="--c:var(--d)"><b style="font-size:15px">${esc(r.title)}</b>
+      <div class="ka-rel"><div><small>健診</small>${esc(r.checkup)}</div><span>→</span><div><small>今の記録</small>${esc(r.now)}</div></div>${r.comment?`<p>${esc(r.comment)}</p>`:''}</div>`).join('')}`:''}
+    ${a.advice.length?`<div class="adv-h">これからの生活のポイント</div>${a.advice.map(v=>`<div class="adv-card" style="--c:${ADV_COL[v.area]}"><div class="adv-t"><span class="adv-i">${IC[ADV_IC[v.area]]}</span><div><small>${esc(v.area)}</small><b>${esc(v.title)}</b></div></div>${v.action?`<div class="adv-act"><span>明日から</span>${esc(v.action)}</div>`:''}</div>`).join('')}`:''}
+    ${a.q&&a.answer?`<div class="adv-h">ご質問への回答</div><div class="adv-q">Q. ${esc(a.q)}</div><div class="adv-sum">${esc(a.answer)}</div>`:''}
+    ${a.doctor?`<div class="warnbox" style="background:rgba(180,140,255,.12);color:#D2BCFF"><b>受診・再検査について</b><br>${esc(a.doctor)}</div>`:''}
+    ${a.caution?`<div class="warnbox">${esc(a.caution)}</div>`:''}
+    <p class="muted" style="font-size:11.5px;margin-top:12px">AIが結果用紙を読み取ったもので、読み間違いがある場合があります。数値は必ず元の結果用紙で確認してください。医学的な診断ではありません。治療中の病気がある場合は、主治医の指示を優先してください。</p>
+  </div>`;
+  const out=$('#kaout');
+  if(out&&!isPast){out.innerHTML=html;setTimeout(()=>out.scrollIntoView({behavior:'smooth',block:'start'}),50)}
+  else openSheet(`<h3 style="display:flex;align-items:center;gap:8px"><span style="color:var(--d)">${IC.doctor}</span>健診と今の記録からコメント</h3>${html}<button class="btn sub" style="margin-top:12px" onclick="kaOpen('${x.id}')">新しくコメントをもらう</button>`);
 }
 
 /* ========== 月間目標 ========== */
@@ -2248,7 +2361,7 @@ function viewSettings(){
     <label class="btn sub" style="position:relative">バックアップから復元<input type="file" accept="application/json,.json" onchange="importData(this)" style="position:absolute;inset:0;opacity:0"></label></div>
     <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.16　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.17　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
@@ -2268,7 +2381,7 @@ function importData(inp){
   r.onload=()=>{try{const d=JSON.parse(r.result);if(!isObj(d)||!isObj(d.meals)||!isObj(d.weights))throw 0;
     const n=sanitizeState(d);
     if(!confirm(`バックアップを復元します。\n食事${Object.keys(n.meals).length}日分・体重${Object.keys(n.weights).length}日分\n今のデータは上書きされます。よろしいですか？`)){inp.value='';return}
-    n.apiKey=S.apiKey;n.geminiKey=S.geminiKey;n.adviceOk=S.adviceOk;n.provider=S.provider;n.model=S.model;n.geminiModel=S.geminiModel;   // APIの設定はファイルから読み込まない
+    n.apiKey=S.apiKey;n.geminiKey=S.geminiKey;n.adviceOk=S.adviceOk;n.kAiOk=S.kAiOk;n.provider=S.provider;n.model=S.model;n.geminiModel=S.geminiModel;   // APIの設定はファイルから読み込まない
     S=n;save();render();toast('復元しました')}catch(e){toast('バックアップファイルを読み込めませんでした')}inp.value=''};
   r.readAsText(f);
 }
