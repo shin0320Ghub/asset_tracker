@@ -184,6 +184,22 @@ svg.i{width:22px;height:22px;flex:none}
 .lbl-res{margin-top:12px}
 .lbl-rh{display:flex;align-items:baseline;gap:8px;font-weight:700;font-size:14px}
 .lbl-rh span{margin-left:auto;font-size:12px;color:var(--sub);font-weight:500}
+.ks{padding:14px 16px;--c:var(--d)}
+.ks+.ks{margin-top:10px}
+.ks-h{display:flex;align-items:center;gap:10px}
+.ks-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--d) 18%,transparent);color:var(--d)}
+.ks-t{flex:1;min-width:0}.ks-t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ks-t small{font-size:12px;color:var(--sub)}
+.ks-ed{width:36px;height:36px;border-radius:50%;color:var(--dim);display:grid;place-items:center}.ks-ed svg{width:17px;height:17px}
+.ks-memo{margin:10px 0 0;font-size:13.5px;line-height:1.6;color:var(--sub);white-space:pre-wrap;background:rgba(255,255,255,.035);border-radius:10px;padding:8px 10px}
+.ks-btns{display:flex;gap:8px;margin-top:12px}.ks-btns .btn{flex:1;height:44px;font-size:14.5px}.ks-btns .btn svg{width:18px;height:18px}
+.ks-btns .btn small{font-size:11px;font-weight:500;opacity:.75;margin-left:2px}
+.ks-file{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding:10px 12px;border:1px dashed var(--line);border-radius:12px}
+.ks-fn{display:flex;align-items:center;gap:6px;flex:1;min-width:0;font-size:13.5px}.ks-fn svg{width:16px;height:16px;color:var(--d);flex:none}
+.ks-fn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ks-fn small{color:var(--dim);flex:none}
+.ks-pick{position:relative;height:40px;width:auto;padding:0 16px;font-size:13.5px;margin-left:auto}.ks-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.ks-view{margin-top:12px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff}
+.ks-view iframe{display:block;width:100%;height:62vh;border:0}
+.ks-view img{display:block;width:100%;height:auto}
 .empty-line{position:relative;color:var(--dim);font-size:13px;padding:0 16px 14px}
 
 .minis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
@@ -339,6 +355,8 @@ const IC={
  camera:SV('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'),
  image:SV('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'),
  copy:SV('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+ clip:SV('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>'),
+ link:SV('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
  pen:SV('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')
 };
 
@@ -456,6 +474,15 @@ function sanitizeState(d){
   if(typeof d.hkLast==='string'&&/^[0-9/:（）日分 ]{1,40}$/.test(d.hkLast))o.hkLast=d.hkLast;
   if(d.adviceOk===1)o.adviceOk=1;
   if(d.mMode==='direct')o.mMode='direct';
+  if(Array.isArray(d.checkups)){
+    const kt=/^(application\/pdf|image\/(jpeg|png|heic|heif|webp|gif))$/,okUrl=u=>{try{return typeof u==='string'&&u.length<=2000&&new URL(u).protocol==='https:'}catch(e){return false}};
+    o.checkups=d.checkups.slice(0,300).filter(isObj).map(c=>{
+      const year=Math.round(vNum(c.year,1950,2100)??0);if(!year)return null;
+      const f=isObj(c.file)&&kt.test(c.file.type)?{name:vStr(c.file.name,120)||'結果',type:c.file.type,size:Math.round(vNum(c.file.size,0,50*1024*1024)??0)}:null;
+      const url=okUrl(c.url)?c.url:'';if(!f&&!url)return null;
+      return {id:RE_ID.test(c.id)?c.id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),year,date:RE_DAY.test(c.date)?c.date:'',org:vStr(c.org,60),url,memo:vStr(c.memo,500),file:f};
+    }).filter(Boolean);
+  }
   const la=d.lastAdvice;
   if(isObj(la)&&RE_DAY.test(la.from)&&RE_DAY.test(la.to)&&/^[0-9/: ]{1,20}$/.test(la.at||'')){
     const AR=['食事','運動','血圧','体重','睡眠・生活'];
@@ -1045,8 +1072,8 @@ let wDate=null,wVal=null;
 let bodyMode='weight',bpSlot='am',sRange=30,bRange=30;
 function openBody(m){bodyMode=m;tab='weight';wDate=cur;wVal=null;render();scrollTo(0,0)}
 function viewBody(){
-  const seg=`<div class="seg" style="margin-bottom:12px">${[['weight',IC.scale+'体重'],['steps',IC.steps+'歩数'],['bp',IC.heart+'血圧']].map(([k,l])=>`<button class="${bodyMode===k?'on':''}" onclick="bodyMode='${k}';render()">${l}</button>`).join('')}</div>`;
-  const body=bodyMode==='weight'?viewWeight():bodyMode==='steps'?viewSteps():viewBP();
+  const seg=`<div class="seg" style="margin-bottom:12px">${[['weight',IC.scale+'体重'],['steps',IC.steps+'歩数'],['bp',IC.heart+'血圧'],['kenshin',IC.clip+'健診']].map(([k,l])=>`<button class="${bodyMode===k?'on':''}" onclick="bodyMode='${k}';render()">${l}</button>`).join('')}</div>`;
+  const body=bodyMode==='weight'?viewWeight():bodyMode==='steps'?viewSteps():bodyMode==='kenshin'?viewKenshin():viewBP();
   return `<div class="top"><div class="brand"><span class="bi">${IC.trend}</span>からだの記録</div></div>${seg}${body}`;
 }
 function dateInput(){return `<input type="date" class="field" value="${wDate}" max="${TODAY()}" onchange="wDate=this.value;wVal=null;render()">`}
@@ -1376,6 +1403,129 @@ function chart(){
     <rect x="${Math.min(lp[0]-26,W-R-52)}" y="${Math.max(lp[1]-30,0)}" width="52" height="19" rx="9" fill="${lastIsLow?'#F2C14E':'var(--leaf)'}"/>
     <text x="${Math.min(lp[0],W-R-26)}" y="${Math.max(lp[1]-30,0)+13.5}" text-anchor="middle" font-size="11" font-weight="700" font-family="DM Sans,sans-serif" fill="#0B121B">${lv.toFixed(1)}</text>
   </svg>`;
+}
+
+
+/* ========== 健康診断の結果（年別） ========== */
+// 結果ファイル（PDF・画像）は端末内のデータベース（IndexedDB）に保存。記録の一覧（年・日付・メモ・リンク）は通常のデータと一緒に保存。
+const FDB={
+  _db:null,
+  open(){return this._db||(this._db=new Promise((ok,ng)=>{try{const r=indexedDB.open('karada-note-files',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)}catch(e){ng(e)}}))},
+  async tx(mode,fn){const db=await this.open();return new Promise((ok,ng)=>{const t=db.transaction('files',mode),st=t.objectStore('files'),r=fn(st);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>ng(t.error);t.onabort=()=>ng(t.error||new Error('保存できませんでした'))})},
+  put(k,b){return this.tx('readwrite',st=>st.put(b,k))},
+  get(k){return this.tx('readonly',st=>st.get(k))},
+  del(k){return this.tx('readwrite',st=>st.delete(k))},
+  clear(){return this.tx('readwrite',st=>st.clear())}
+};
+const K_TYPES=/^(application\/pdf|image\/(jpeg|png|heic|heif|webp|gif))$/;
+const K_MAX=30*1024*1024;
+let kYear='all',kEdit=null,kObjUrl=null;
+const kSize=n=>n>=1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round(n/1024))+'KB';
+const kIsUrl=u=>{try{const x=new URL(u);return x.protocol==='https:'}catch(e){return false}};
+
+function viewKenshin(){
+  const L=(S.checkups||[]).slice().sort((a,b)=>b.year-a.year||(b.date||'').localeCompare(a.date||''));
+  const years=[...new Set(L.map(x=>x.year))];
+  if(kYear!=='all'&&!years.includes(kYear))kYear='all';
+  const ys=kYear==='all'?years:[kYear];
+  const card=x=>{const ext=x.file?(x.file.type==='application/pdf'?'PDF':'画像'):'';
+    return `<section class="card ks">
+      <div class="ks-h"><div class="ks-ic">${IC.clip}</div><div class="ks-t"><b>${esc(x.org||'健康診断')}</b><small>${x.date?`${x.date.slice(0,4)}年${fmtDate(x.date)}`:`${x.year}年`}受診</small></div>
+        <button class="ks-ed" onclick="kOpenEdit('${x.id}')" aria-label="編集">${IC.pen}</button></div>
+      ${x.memo?`<p class="ks-memo">${esc(x.memo)}</p>`:''}
+      <div class="ks-btns">${x.file?`<button class="btn" onclick="kView('${x.id}')">${IC.note}結果を見る<small>${ext}・${kSize(x.file.size)}</small></button>`:''}${x.url?`<button class="btn sub" onclick="kLink('${x.id}')">${IC.link}リンクを開く</button>`:''}</div>
+    </section>`};
+  return `<section class="card" style="--c:var(--d)">
+    <div style="display:flex;align-items:center;gap:10px"><div class="ks-ic">${IC.clip}</div><div><b>健康診断の結果</b><div class="muted">結果のファイル（PDF・写真）やリンクを、年ごとに保管して見返せます。</div></div></div>
+    <button class="btn" style="margin-top:14px" onclick="kOpenEdit(null)">${IC.plus}結果を登録</button>
+  </section>
+  ${years.length?`<div class="chips" style="margin-top:14px">${[['all','すべて'],...years.map(y=>[y,y+'年'])].map(([k,l])=>`<button class="chip ${kYear===k?'on':''}" onclick="kYear=${k==='all'?"'all'":k};render()">${l}</button>`).join('')}</div>
+  ${ys.map(y=>{const it=L.filter(x=>x.year===y);return `<div class="h2">${y}年<span style="font-size:12px;color:var(--dim)">（${it.length}件）</span></div>${it.map(card).join('')}`}).join('')}`
+  :`<div class="tip"><div class="face">${IC.note}</div><div><b>はじめに</b>「結果を登録」から、健康診断の年と結果のファイル（PDFや結果用紙の写真）を選んでください。iCloud DriveやGoogleドライブの共有リンクを登録することもできます。</div></div>`}
+  <p class="muted" style="margin:14px 4px 0;font-size:12px">結果ファイルはこのiPhoneの中だけに保存されます（設定の「バックアップを保存」には含まれません）。元のファイルも大切に保管してください。</p>`;
+}
+
+function kOpenEdit(id){
+  const x=id?(S.checkups||[]).find(c=>c.id===id):null;if(id&&!x)return;
+  kEdit={id:x?x.id:uid(),isNew:!x,file:x&&x.file?{...x.file}:null,newFile:null,removeFile:false};
+  const y=new Date().getFullYear();
+  openSheet(`<h3 style="display:flex;align-items:center;gap:8px"><span style="color:var(--d)">${IC.clip}</span>${x?'健康診断の結果を編集':'健康診断の結果を登録'}</h3>
+  <div class="grid2"><label class="f">年<input class="field" id="kyear" type="number" inputmode="numeric" min="1950" max="2100" value="${x?x.year:y}"></label>
+  <label class="f">受診日（任意）<input class="field" id="kdate" type="date" max="${TODAY()}" value="${x&&x.date?x.date:''}" onchange="if(this.value)$('#kyear').value=this.value.slice(0,4)"></label></div>
+  <label class="f">種類・健診機関（任意）<input class="field" id="korg" maxlength="60" placeholder="例：人間ドック ○○クリニック" value="${esc(x?x.org:'')}"></label>
+  <label class="f">結果のファイル（PDF・写真）</label>
+  <div id="kfile">${kFileRow()}</div>
+  <label class="f">リンク（任意）<input class="field" id="kurl" type="url" inputmode="url" autocomplete="off" placeholder="https:// で始まる共有リンク" value="${esc(x?x.url:'')}"></label>
+  <div class="muted" style="font-size:12px;margin-top:4px">iCloud Drive・Googleドライブ・健診機関のWebサイトなど、結果を見られるページのリンクを貼り付けます。</div>
+  <label class="f">メモ（任意）<textarea class="field" id="kmemo" rows="3" maxlength="500" placeholder="例：LDLコレステロールが基準より高め。来年は再検査あり。">${esc(x?x.memo:'')}</textarea></label>
+  <button class="btn" style="margin-top:16px" onclick="kSave()">保存</button>
+  ${x?`<button class="btn warn" style="margin-top:8px" onclick="kDel('${x.id}')">この結果を削除</button>`:''}`);
+}
+function kFileRow(){
+  const f=kEdit.newFile?{name:kEdit.newFile.name,size:kEdit.newFile.size,type:kEdit.newFile.type}:(!kEdit.removeFile&&kEdit.file);
+  return `<div class="ks-file">${f?`<span class="ks-fn">${IC.note}<span>${esc(f.name)}</span><small>${kSize(f.size)}</small></span>
+    <button class="chip" onclick="kEdit.newFile=null;kEdit.removeFile=true;$('#kfile').innerHTML=kFileRow()">外す</button>`:'<span class="muted">未選択</span>'}
+    <label class="btn sub ks-pick">${f?'選び直す':'ファイルを選ぶ'}<input type="file" accept="application/pdf,image/*" onchange="kPick(this)"></label></div>`;
+}
+function kPick(inp){
+  const f=inp.files&&inp.files[0];if(!f)return;
+  const type=f.type||(/\.pdf$/i.test(f.name)?'application/pdf':'');
+  if(!K_TYPES.test(type)){toast('PDFか写真（画像）を選んでください');inp.value='';return}
+  if(f.size>K_MAX){toast('ファイルが大きすぎます（30MBまで）');inp.value='';return}
+  kEdit.newFile=f;kEdit.newType=type;kEdit.removeFile=false;$('#kfile').innerHTML=kFileRow();
+}
+async function kSave(){
+  const year=Math.round(+$('#kyear').value),date=$('#kdate').value,org=vStr($('#korg').value,60).trim(),url=$('#kurl').value.trim(),memo=vStr($('#kmemo').value,500).trim();
+  if(!(year>=1950&&year<=2100)){toast('年を正しく入力してください');return}
+  if(date&&!RE_DAY.test(date)){toast('受診日を正しく入力してください');return}
+  if(url&&!kIsUrl(url)){toast('リンクは https:// で始まるものを入力してください');return}
+  const hasFile=kEdit.newFile||(!kEdit.removeFile&&kEdit.file);
+  if(!hasFile&&!url){toast('結果のファイルかリンクのどちらかを登録してください');return}
+  let file=kEdit.removeFile?null:kEdit.file;
+  try{
+    if(kEdit.newFile){
+      toast('ファイルを保存しています…');
+      await FDB.put(kEdit.id,kEdit.newFile);
+      file={name:vStr(kEdit.newFile.name,120)||'結果',type:kEdit.newType,size:kEdit.newFile.size};
+      try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+    }else if(kEdit.removeFile&&kEdit.file){await FDB.del(kEdit.id)}
+  }catch(e){toast('ファイルを保存できませんでした（空き容量を確認してください）');return}
+  const item={id:kEdit.id,year,date:date||'',org,url,memo,file};
+  S.checkups=(S.checkups||[]).filter(c=>c.id!==kEdit.id).concat([item]);
+  if(kYear!=='all')kYear=year;
+  save();closeSheet();render();toast(kEdit.isNew?`${year}年の結果を登録しました`:'変更を保存しました');
+}
+async function kDel(id){
+  if(!confirm('この健康診断の結果を削除しますか？\n（アプリ内に保存したファイルも削除されます）'))return;
+  try{await FDB.del(id)}catch(e){}
+  S.checkups=(S.checkups||[]).filter(c=>c.id!==id);save();closeSheet();render();toast('削除しました');
+}
+function kLink(id){
+  const x=(S.checkups||[]).find(c=>c.id===id);if(!x||!kIsUrl(x.url)){toast('リンクが正しくありません');return}
+  window.open(x.url,'_blank','noopener,noreferrer');
+}
+async function kView(id){
+  const x=(S.checkups||[]).find(c=>c.id===id);if(!x||!x.file)return;
+  let blob=null;try{blob=await FDB.get(id)}catch(e){}
+  if(!blob){openSheet(`<h3>ファイルが見つかりません</h3><div class="muted">${esc(x.year)}年の結果ファイルは、このiPhoneの中にありません。バックアップから復元した記録や、別の端末で登録した記録の場合に起こります。</div>
+    <button class="btn" style="margin-top:14px" onclick="kOpenEdit('${x.id}')">ファイルを登録し直す</button><button class="btn sub" style="margin-top:8px" onclick="closeSheet()">閉じる</button>`);return}
+  if(kObjUrl)URL.revokeObjectURL(kObjUrl);
+  kObjUrl=URL.createObjectURL(blob);
+  const isPdf=x.file.type==='application/pdf';
+  openSheet(`<h3 style="display:flex;align-items:center;gap:8px"><span style="color:var(--d)">${IC.clip}</span>${esc(x.year)}年 ${esc(x.org||'健康診断')}</h3>
+  <div class="muted">${x.date?fmtDate(x.date)+'受診・':''}${esc(x.file.name)}</div>
+  <div class="ks-view">${isPdf?`<iframe src="${kObjUrl}" title="健康診断の結果"></iframe>`:`<img src="${kObjUrl}" alt="健康診断の結果">`}</div>
+  ${x.memo?`<p class="ks-memo" style="margin-top:10px">${esc(x.memo)}</p>`:''}
+  <div class="grid2" style="margin-top:12px"><button class="btn sub" onclick="kShare('${x.id}')">共有・保存</button><button class="btn sub" onclick="window.open(kObjUrl,'_blank')">大きく表示</button></div>
+  ${isPdf?`<p class="muted" style="font-size:12px;margin:8px 0 0;text-align:center">2ページ目以降が見えないときは「大きく表示」を押してください</p>`:''}
+  <button class="btn sub" style="margin-top:8px" onclick="closeSheet()">閉じる</button>`);
+}
+async function kShare(id){
+  const x=(S.checkups||[]).find(c=>c.id===id);if(!x||!x.file)return;
+  let blob=null;try{blob=await FDB.get(id)}catch(e){}if(!blob)return;
+  const file=new File([blob],x.file.name||'健康診断結果',{type:x.file.type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:file.name});return}catch(e){if(e&&e.name==='AbortError')return}}
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
 }
 
 /* ========== 月間目標 ========== */
@@ -2093,12 +2243,12 @@ function viewSettings(){
   </section>
   <section class="card">
     <b>データ</b>
-    <div class="muted" style="margin:4px 0 10px">記録はこの端末のブラウザに保存されています。機種変更の前にはバックアップを取ってください。</div>
+    <div class="muted" style="margin:4px 0 10px">記録はこの端末のブラウザに保存されています。機種変更の前にはバックアップを取ってください。健康診断の結果ファイル（PDF・写真）はバックアップに含まれないため、元のファイルも保管してください。</div>
     <div class="grid2"><button class="btn sub" onclick="exportData()">バックアップを保存</button>
     <label class="btn sub" style="position:relative">バックアップから復元<input type="file" accept="application/json,.json" onchange="importData(this)" style="position:absolute;inset:0;opacity:0"></label></div>
-    <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？')){S=def();save();render();toast('すべて削除しました')}">すべてのデータを削除</button>
+    <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.15　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.16　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
