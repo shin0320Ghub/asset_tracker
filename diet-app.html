@@ -211,6 +211,7 @@ svg.i{width:22px;height:22px;flex:none}
 .ka-rel>div{padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04)}
 .ka-rel small{display:block;font-size:11px;font-weight:700;color:var(--d)}
 .ka-rel>span{color:var(--dim)}
+#kapgo svg{width:18px;height:18px}
 .empty-line{position:relative;color:var(--dim);font-size:13px;padding:0 16px 14px}
 
 .minis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
@@ -1635,10 +1636,106 @@ function kaShow(id,isPast){
     ${a.doctor?`<div class="warnbox" style="background:rgba(180,140,255,.12);color:#D2BCFF"><b>受診・再検査について</b><br>${esc(a.doctor)}</div>`:''}
     ${a.caution?`<div class="warnbox">${esc(a.caution)}</div>`:''}
     <p class="muted" style="font-size:11.5px;margin-top:12px">AIが結果用紙を読み取ったもので、読み間違いがある場合があります。数値は必ず元の結果用紙で確認してください。医学的な診断ではありません。治療中の病気がある場合は、主治医の指示を優先してください。</p>
+    <div id="kapmsg" style="margin-top:12px"></div><button class="btn" id="kapgo" style="margin-top:4px;display:flex;align-items:center;justify-content:center;gap:6px" onclick="kaPdf('${x.id}')">${IC.note}PDFで保存・共有</button>
   </div>`;
   const out=$('#kaout');
   if(out&&!isPast){out.innerHTML=html;setTimeout(()=>out.scrollIntoView({behavior:'smooth',block:'start'}),50)}
   else openSheet(`<h3 style="display:flex;align-items:center;gap:8px"><span style="color:var(--d)">${IC.doctor}</span>健診と今の記録からコメント</h3>${html}<button class="btn sub" style="margin-top:12px" onclick="kaOpen('${x.id}')">新しくコメントをもらう</button>`);
+}
+
+
+/* ---- 健診コメントのPDF出力 ---- */
+const KA_CSS=`
+.ka-p .rp-head h1{font-size:22px}
+.ka-sum{background:#F3F8F6;border-left:4px solid #1E9E80;border-radius:10px;padding:12px 16px;font-size:13.5px;line-height:1.75}
+.ka-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.ka-kpi>div{background:#F6F8FA;border-radius:10px;padding:8px 12px}
+.ka-kpi .l{font-size:11px;color:#6B7785}.ka-kpi .v{font-size:17px}.ka-kpi .v small{font-size:11px;color:#6B7785;font-weight:500}.ka-kpi .s{font-size:10.5px;color:#6B7785}
+.ka-tb{width:100%;border-collapse:collapse;font-size:12px}
+.ka-tb th{background:#F1F4F7;color:#4B5563;font-weight:700;padding:6px 8px;text-align:left}
+.ka-tb td{padding:6px 8px;border-bottom:1px solid #EEF1F4;vertical-align:top}
+.ka-tb td.v{text-align:right;white-space:nowrap;font-family:"DM Sans","Zen Kaku Gothic New",sans-serif;font-weight:700}
+.ka-fl{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid;white-space:nowrap}
+.ka-rc{border:1px solid #E3E8EE;border-left:4px solid #8B5CF6;border-radius:12px;padding:8px 14px;margin-bottom:8px}
+.ka-rc b{font-size:13.5px}
+.ka-rr{display:grid;grid-template-columns:1fr 18px 1fr;gap:6px;align-items:center;margin:6px 0 4px;font-size:12px}
+.ka-rr>div{background:#F6F4FD;border-radius:8px;padding:6px 10px}.ka-rr>div:last-child{background:#F1F6FE}
+.ka-rr small{display:block;font-size:10px;font-weight:700;color:#8B5CF6}.ka-rr>div:last-child small{color:#3D7BEA}
+.ka-rr>span{text-align:center;color:#8A96A3}
+.ka-rc p{margin:4px 0 0;font-size:12px;color:#374151}
+.ka-ad{display:grid;grid-template-columns:70px 1fr;gap:4px 12px;border:1px solid #E3E8EE;border-top:3px solid var(--a);border-radius:12px;padding:8px 14px;margin-bottom:8px;font-size:12px}
+.ka-ad .ar{font-size:11px;font-weight:700;color:var(--a)}
+.ka-ad b{font-size:13px}
+.ka-qa{border:1px solid #E3E8EE;border-radius:12px;padding:10px 14px;font-size:12.5px}
+.ka-qa .q{font-weight:700;margin-bottom:4px}
+.ka-dr{background:#F5F0FF;border-radius:12px;padding:10px 14px;font-size:12.5px;color:#4C2F8F}
+.ka-ct{background:#FFF7E6;border-radius:12px;padding:10px 14px;font-size:12.5px;color:#7A5200}
+.ka-nt{font-size:10.5px;color:#6B7785;line-height:1.6}
+`;
+const KA_PFL={high:['高め','#D64545'],low:['低め','#3D7BEA'],normal:['基準内','#1E9E6A'],unknown:['—','#8A96A3']};
+const KA_PAC={'食事':'#1E9E80','運動':'#3D7BEA','血圧':'#E0605E','体重':'#D9A21B','睡眠・生活':'#8B5CF6'};
+let kaPBusy=false;
+function kaPdfBlocks(x){
+  const a=x.ai,s=rpStats(a.from,a.to),p=S.profile,now=new Date(),md=d=>{const t=parse(d);return `${t.getFullYear()}年${t.getMonth()+1}月${t.getDate()}日`};
+  const prof=[p.age?`${esc(p.age)}歳`:'',p.sex==='male'?'男性':p.sex==='female'?'女性':'',p.height?`身長${esc(p.height)}cm`:''].filter(Boolean).join('　');
+  const head=`<div class="rp-head" style="--x:0"><div><h1>健診結果と今の記録からのコメント</h1>
+    <div class="per">${esc(x.year)}年 ${esc(x.org||'健康診断')}${x.date?`（${md(x.date)}受診）`:''}</div></div>
+    <div class="meta">${prof?prof+'<br>':''}記録の期間 ${md(a.from)}〜${md(a.to)}<br>コメント作成 ${esc(a.at)}　出力 ${now.getMonth()+1}/${now.getDate()}</div></div>`;
+  const B=[];
+  if(a.summary)B.push(`<div class="ka-sum">${esc(a.summary)}</div>`);
+  // 今の記録（集計）
+  const M=s.meal,BP=s.bp,T=s.st,W=s.W,k=[];
+  k.push(`<div><div class="l">体重（期間の最後）</div><div class="v rp-n">${W.keys.length?W.last.toFixed(1)+'<small> kg</small>':'—'}</div><div class="s">${W.keys.length>1?`期間中 ${W.diff>0?'+':''}${W.diff.toFixed(1)} kg`:'&nbsp;'}</div></div>`);
+  const bpr=BP.am||BP.all;
+  k.push(`<div><div class="l">血圧（${BP.am?'朝':'全体'}の平均）</div><div class="v rp-n">${bpr?`${Math.round(bpr.s)}/${Math.round(bpr.d)}<small> mmHg</small>`:'—'}</div><div class="s">${BP.pm&&BP.am?`夜 ${Math.round(BP.pm.s)}/${Math.round(BP.pm.d)}`:'&nbsp;'}</div></div>`);
+  k.push(`<div><div class="l">歩数（1日平均）</div><div class="v rp-n">${T.n?Math.round(T.avg).toLocaleString()+'<small> 歩</small>':'—'}</div><div class="s">${T.n?`目標達成 ${T.hit}/${T.n}日`:'&nbsp;'}</div></div>`);
+  k.push(`<div><div class="l">食事（1日平均）</div><div class="v rp-n">${M.nM?Math.round(M.avg).toLocaleString()+'<small> kcal</small>':'—'}</div><div class="s">${M.nM?`P${M.pfc.p.toFixed(0)}% F${M.pfc.f.toFixed(0)}% C${M.pfc.c.toFixed(0)}%`:'&nbsp;'}</div></div>`);
+  B.push(`<div class="rp-sub">今の記録のまとめ</div><div class="ka-kpi">${k.join('')}</div>`);
+  if(a.items.length)B.push(`<div class="rp-sub" style="--a:#D64545">健診で読み取った主な項目</div><table class="ka-tb"><thead><tr><th style="width:34%">項目</th><th style="width:20%;text-align:right">値</th><th style="width:13%">判定</th><th>基準・メモ</th></tr></thead><tbody>${a.items.map(i=>{const f=KA_PFL[i.flag];return `<tr><td>${esc(i.name)}</td><td class="v" style="color:${i.flag==='high'||i.flag==='low'?f[1]:'inherit'}">${esc(i.value)}</td><td><span class="ka-fl" style="color:${f[1]};border-color:${f[1]}">${f[0]}</span></td><td>${esc(i.note)}</td></tr>`}).join('')}</tbody></table>`);
+  a.relations.forEach((r,n)=>B.push(`${n?'':'<div class="rp-sub" style="--a:#8B5CF6">健診と今の記録のつながり</div>'}<div class="ka-rc"><b>${esc(r.title)}</b><div class="ka-rr"><div><small>健診</small>${esc(r.checkup)}</div><span>→</span><div><small>今の記録</small>${esc(r.now)}</div></div>${r.comment?`<p>${esc(r.comment)}</p>`:''}</div>`));
+  a.advice.forEach((v,n)=>B.push(`${n?'':'<div class="rp-sub">これからの生活のポイント</div>'}<div class="ka-ad" style="--a:${KA_PAC[v.area]||'#1E9E80'}"><div class="ar">${esc(v.area)}</div><div><b>${esc(v.title)}</b>${v.action?`<div>明日から：${esc(v.action)}</div>`:''}</div></div>`));
+  if(a.q&&a.answer)B.push(`<div class="rp-sub" style="--a:#3D7BEA">ご質問への回答</div><div class="ka-qa"><div class="q">Q. ${esc(a.q)}</div>${esc(a.answer)}</div>`);
+  if(a.doctor)B.push(`<div class="ka-dr" style="margin-top:14px"><b>受診・再検査について</b><br>${esc(a.doctor)}</div>`);
+  if(a.caution)B.push(`<div class="ka-ct" style="margin-top:10px">${esc(a.caution)}</div>`);
+  B[B.length-1]+=(`<p class="ka-nt" style="margin-top:14px">このコメントはAIが健康診断の結果用紙を読み取り、アプリの記録とあわせて作成したものです。読み間違いがある場合がありますので、数値は必ず元の結果用紙で確認してください。医学的な診断ではありません。治療中の病気がある場合は、主治医の指示を優先してください。</p>`);
+  return {head,B};
+}
+async function kaPdf(id){
+  const x=(S.checkups||[]).find(c=>c.id===id);if(!x||!x.ai||kaPBusy)return;kaPBusy=true;
+  const msg=$('#kapmsg'),btn=$('#kapgo'),say=t=>{if(msg)msg.innerHTML=`<div class="loading"><div class="spin"></div>${t}</div>`};
+  if(btn)btn.disabled=true;let wrap;
+  try{
+    say('PDFを組み立てています…');
+    if(!window.html2canvas)await rpLoad('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js','sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H');
+    if(!window.jspdf)await rpLoad('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js','sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk');
+    const {head,B}=kaPdfBlocks(x);
+    wrap=document.createElement('div');wrap.style.cssText='position:fixed;left:-10000px;top:0;z-index:-1';
+    wrap.innerHTML=`<style>${RP_CSS}${KA_CSS}</style>`;document.body.appendChild(wrap);
+    if(document.fonts&&document.fonts.ready)await document.fonts.ready;
+    // ブロックを順に詰めて、はみ出したら次のページへ
+    const LIM=1123-58,pages=[];
+    const newPage=()=>{const d=document.createElement('div');d.className='rp-page ka-p';d.innerHTML=head;wrap.appendChild(d);pages.push(d);return d};
+    let pg=newPage();
+    for(const h of B){
+      const blk=document.createElement('div');blk.innerHTML=h;pg.appendChild(blk);
+      if(blk.offsetTop+blk.offsetHeight>LIM&&pg.children.length>2){blk.remove();pg=newPage();pg.appendChild(blk)}
+    }
+    const N=pages.length;
+    pages.forEach((d,i)=>d.insertAdjacentHTML('beforeend',`<div class="rp-foot"><span>からだノート 健診コメント　※AIによる目安です。医学的な診断ではありません。</span><span class="rp-n">${i+1} / ${N}</span></div>`));
+    const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
+    for(let i=0;i<N;i++){
+      say(`PDFを作成しています…（${i+1}/${N}ページ）`);
+      const cv=await html2canvas(pages[i],{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false});
+      if(i)pdf.addPage();pdf.addImage(cv.toDataURL('image/jpeg',0.88),'JPEG',0,0,210,297);
+    }
+    const t=new Date(),name=`健診コメント_${x.year}年_${t.getFullYear()}${pad(t.getMonth()+1)}${pad(t.getDate())}.pdf`;
+    window._rp={blob:pdf.output('blob'),name};
+    wrap.remove();wrap=null;
+    if(msg)msg.innerHTML=`<div class="tip" style="margin:0 0 8px"><div class="face">${IC.note}</div><div><b>PDFができました</b>${N}ページ・${esc(name)}</div></div><button class="btn" style="margin-bottom:8px" onclick="rpShare()">保存・共有する</button>`;
+    rpShare(true);
+  }catch(e){
+    if(msg)msg.innerHTML=`<div class="warnbox" style="margin-bottom:8px">PDFを作成できませんでした：${esc(e.message||e)}</div>`;
+  }finally{if(wrap)wrap.remove();kaPBusy=false;if(btn)btn.disabled=false}
 }
 
 /* ========== 月間目標 ========== */
@@ -2361,7 +2458,7 @@ function viewSettings(){
     <label class="btn sub" style="position:relative">バックアップから復元<input type="file" accept="application/json,.json" onchange="importData(this)" style="position:absolute;inset:0;opacity:0"></label></div>
     <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.17　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.18　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
