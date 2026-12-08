@@ -167,6 +167,14 @@ svg.i{width:22px;height:22px;flex:none}
 .low-line b{color:var(--ink)}
 .low-line .gap{margin-left:auto}
 .low-tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(242,193,78,.2);color:var(--b);vertical-align:1px}
+.low-tag.hi{background:rgba(255,122,107,.18);color:#FF8A7D}
+.hl-strip{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:8px;margin-top:12px}
+.hl-strip>div{display:flex;flex-direction:column;gap:2px;padding:10px 10px;min-width:0;border-radius:14px;background:rgba(255,255,255,.035)}
+.hl-strip .l{font-size:11px;color:var(--sub);white-space:nowrap}
+.hl-strip b{font-size:19px;line-height:1.2}.hl-strip b small{font-size:11px;color:var(--sub);font-weight:500}
+.hl-strip .d{font-size:11px;color:var(--dim)}
+.hl-strip .df{background:color-mix(in srgb,var(--leaf) 14%,transparent);border:1px solid color-mix(in srgb,var(--leaf) 35%,transparent)}
+.hl-strip .df b{color:var(--leaf)}
 .low-tag.old{background:rgba(255,255,255,.06);color:var(--sub)}
 .lbl-card{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,#16212F,#121B26)}
 .lbl-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--sub)}
@@ -1345,15 +1353,24 @@ function viewWeight(){
   <section class="card">
     <div class="chips">${[[7,'1週間'],[30,'1か月'],[90,'3か月'],[365,'1年'],[0,'全期間']].map(([d,l])=>`<button class="chip ${wRange===d?'on':''}" onclick="wRange=${d};render()">${l}</button>`).join('')}</div>
     ${chart()}
-    <div class="muted" style="display:flex;gap:14px;margin-top:4px"><span><span style="color:var(--leaf)">●</span> 体重</span><span><span style="color:var(--warn)">┅</span> 月の目標</span></div>
+    <div class="muted" style="display:flex;gap:14px;margin-top:4px"><span><span style="color:var(--leaf)">●</span> 体重</span><span><span style="color:var(--warn)">┅</span> 月の目標</span>${wKeys().length>1?'<span><span style="color:#FF7A6B">●</span> 最高</span><span><span style="color:#F2C14E">●</span> 最低</span>':''}</div>
+    ${(()=>{const h=wHigh(),l=wLow();if(!h||!l||wKeys().length<2)return '';const md=d=>`${+d.slice(0,4)!==new Date().getFullYear()?d.slice(2,4)+'/':''}${+d.slice(5,7)}/${+d.slice(8)}`,df=r1(h.v-l.v);
+      return `<div class="hl-strip"><div><span class="l">最高体重</span><b class="num" style="color:#FF8A7D">${h.v.toFixed(1)}<small> kg</small></b><span class="d">${md(h.k)}</span></div>
+      <div><span class="l">最低体重</span><b class="num" style="color:#F2C14E">${l.v.toFixed(1)}<small> kg</small></b><span class="d">${md(l.k)}</span></div>
+      <div class="df"><span class="l">最高と最低の差</span><b class="num">${df.toFixed(1)}<small> kg</small></b><span class="d">${h.k<l.k?'最高から減量':'最低から増加'}</span></div></div>
+      <div class="muted" style="font-size:11.5px;margin-top:6px">計測を始めてからの全期間の値です。</div>`})()}
   </section>
   <div class="h2">記録一覧 <span style="font-size:12px;color:var(--dim)">（タップで訂正・削除）</span></div>
-  <section class="card">${ks.length?`<ul class="list">${(()=>{const lo=wLow(),rd=wRecordDays();return ks.slice(-30).reverse().map(k=>`<li class="tap" onclick="openRec('weights','${k}')"><span style="flex:1">${fmtDate(k)}${lo&&S.weights[k]===lo.v&&ks.length>1?' <span class="low-tag">最低</span>':rd.has(k)?' <span class="low-tag old">更新</span>':''}</span><b class="num">${S.weights[k].toFixed(1)} kg</b><span class="ed">${IC.pen}</span></li>`).join('')})()}</ul>`:'<div class="muted">まだ記録がありません。毎朝、トイレの後・朝食の前に量ると変化がわかりやすくなります。</div>'}</section>`;
+  <section class="card">${ks.length?`<ul class="list">${(()=>{const lo=wLow(),rd=wRecordDays();return ks.slice(-30).reverse().map(k=>`<li class="tap" onclick="openRec('weights','${k}')"><span style="flex:1">${fmtDate(k)}${(()=>{const h=wHigh();return h&&ks.length>1&&S.weights[k]===h.v&&h.v>lo.v?' <span class="low-tag hi">最高</span>':''})()}${lo&&S.weights[k]===lo.v&&ks.length>1?' <span class="low-tag">最低</span>':rd.has(k)?' <span class="low-tag old">更新</span>':''}</span><b class="num">${S.weights[k].toFixed(1)} kg</b><span class="ed">${IC.pen}</span></li>`).join('')})()}</ul>`:'<div class="muted">まだ記録がありません。毎朝、トイレの後・朝食の前に量ると変化がわかりやすくなります。</div>'}</section>`;
 }
 /* ---- 最低体重（計測開始以来） ---- */
 function wLow(){ // 全期間の最低値と、その値を記録した一番新しい日
   const ks=wKeys();if(!ks.length)return null;let v=Infinity,k=null;
   ks.forEach(d=>{if(S.weights[d]<=v){v=S.weights[d];k=d}});return {v,k};
+}
+function wHigh(){ // 全期間の最高値と、その値を記録した一番新しい日
+  const ks=wKeys();if(!ks.length)return null;let v=-Infinity,k=null;
+  ks.forEach(d=>{if(S.weights[d]>=v){v=S.weights[d];k=d}});return {v,k};
 }
 function wLowBefore(day){const a=wKeys().filter(d=>d!==day).map(d=>S.weights[d]);return a.length?Math.min(...a):null}
 function wLowState(day){ // その日の体重が全期間の最低か（'new'=更新, 'tie'=最低と同じ, null）
@@ -1408,12 +1425,14 @@ function chart(){
   const lp=pts[pts.length-1],lv=vals[vals.length-1];
   const dots=pts.length<=40?pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.4" fill="var(--leaf)"/>`).join(''):'';
   const wlo=wLow(),loI=wlo&&wKeys().length>1?ks.lastIndexOf(wlo.k):-1,lastIsLow=loI===ks.length-1;
-  const lowMark=loI>=0&&!lastIsLow?`<circle cx="${pts[loI][0]}" cy="${pts[loI][1]}" r="5" fill="#F2C14E" stroke="var(--card)" stroke-width="1.5"/><text x="${pts[loI][0]}" y="${pts[loI][1]+17}" text-anchor="middle" font-size="10" font-weight="700" fill="#F2C14E">最低 ${vals[loI].toFixed(1)}</text>`:'';
+  const lowMark=loI>=0&&!lastIsLow?`<circle cx="${pts[loI][0]}" cy="${pts[loI][1]}" r="5" fill="#F2C14E" stroke="var(--card)" stroke-width="1.5"/><text x="${pts[loI][0]}" y="${pts[loI][1]+17}" text-anchor="${pts[loI][0]<L+30?'start':pts[loI][0]>W-R-30?'end':'middle'}" font-size="10" font-weight="700" fill="#F2C14E">最低 ${vals[loI].toFixed(1)}</text>`:'';
+  const whi=wHigh(),hiI=whi&&wlo&&whi.v>wlo.v?ks.lastIndexOf(whi.k):-1;
+  const hiMark=hiI>=0&&hiI!==ks.length-1?(()=>{const [x,y]=pts[hiI],an=x<L+30?'start':x>W-R-30?'end':'middle';return `<circle cx="${x}" cy="${y}" r="5" fill="#FF7A6B" stroke="var(--card)" stroke-width="1.5"/><text x="${x}" y="${y-10}" text-anchor="${an}" font-size="10" font-weight="700" fill="#FF8A7D">最高 ${vals[hiI].toFixed(1)}</text>`})():'';
   const lpx=pts[pts.length-1][0];const vlab=wk?pts.slice(0,-1).map((p,i)=>Math.abs(p[0]-lpx)<60?'':`<text x="${p[0]}" y="${p[1]-8}" text-anchor="middle" font-size="10" font-family="DM Sans,sans-serif" fill="var(--sub)">${vals[i].toFixed(1)}</text>`).join(''):'';
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="体重の推移グラフ">
     <defs><linearGradient id="wa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3CC9A6" stop-opacity=".30"/><stop offset="1" stop-color="#3CC9A6" stop-opacity="0"/></linearGradient></defs>
     ${grid}${xl}<path d="${area}" fill="url(#wa)"/>${gl}
-    <path d="${line}" fill="none" stroke="var(--leaf)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>${dots}${vlab}${lowMark}
+    <path d="${line}" fill="none" stroke="var(--leaf)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>${dots}${wk&&hiI>=0?vlab.replace(new RegExp(`<text x="${pts[hiI][0]}"[^>]*>[^<]*</text>`),''):vlab}${lowMark}${hiMark}
     <circle cx="${lp[0]}" cy="${lp[1]}" r="5" fill="var(--card)" stroke="${lastIsLow?'#F2C14E':'var(--leaf)'}" stroke-width="2.5"/>
     <rect x="${Math.min(lp[0]-26,W-R-52)}" y="${Math.max(lp[1]-30,0)}" width="52" height="19" rx="9" fill="${lastIsLow?'#F2C14E':'var(--leaf)'}"/>
     <text x="${Math.min(lp[0],W-R-26)}" y="${Math.max(lp[1]-30,0)+13.5}" text-anchor="middle" font-size="11" font-weight="700" font-family="DM Sans,sans-serif" fill="#0B121B">${lv.toFixed(1)}</text>
@@ -2458,7 +2477,7 @@ function viewSettings(){
     <label class="btn sub" style="position:relative">バックアップから復元<input type="file" accept="application/json,.json" onchange="importData(this)" style="position:absolute;inset:0;opacity:0"></label></div>
     <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.18　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.19　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
