@@ -494,7 +494,7 @@ function sanitizeState(d){
   o.meals=days(d.meals,a=>{if(!Array.isArray(a))return null;const l=a.slice(0,200).map(sanitizeItem).filter(Boolean);return l.length?l:null});
   o.weights=days(d.weights,v=>{const x=vNum(v,20,300);return x==null?null:Math.round(x*10)/10});
   o.waist=days(d.waist,v=>{const x=vNum(v,40,200);return x==null?null:Math.round(x*10)/10});
-  if(typeof d.waistBase==='string'&&RE_DAY.test(d.waistBase)&&!isNaN(parse(d.waistBase))&&parse(d.waistBase).getDay()===6)o.waistBase=d.waistBase;
+  if(typeof d.waistBase==='string'&&RE_DAY.test(d.waistBase)&&new Date(d.waistBase+'T00:00:00').getDay()===6)o.waistBase=d.waistBase;
   o.steps=days(d.steps,v=>{const x=vNum(v,0,200000);return x==null?null:Math.round(x)});
   o.bp=days(d.bp,sanitizeBP);
   o.stepGoal=Math.round(vNum(d.stepGoal,1000,100000)??8000);
@@ -528,9 +528,13 @@ function sanitizeState(d){
   }
   return o;
 }
-function load(){let raw=null;try{raw=localStorage.getItem(KEY);const d=JSON.parse(raw);if(d)return sanitizeState(d)}catch(e){try{if(raw)localStorage.setItem(KEY+'-rescue',raw)}catch(_){}}return def()}
+function load(){let raw=null;try{raw=localStorage.getItem(KEY);const d=JSON.parse(raw);if(d)return sanitizeState(d)}catch(e){
+  try{const old=localStorage.getItem(KEY+'-rescue');if(raw&&(!old||raw.length>=old.length))localStorage.setItem(KEY+'-rescue',raw)}catch(_){}}return def()}
 let S=load();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('保存できませんでした（容量不足の可能性）')}}
+function save(){try{
+  try{const td=new Date().toDateString();if(localStorage.getItem(KEY+'-snapday')!==td){const cur0=localStorage.getItem(KEY),sn=localStorage.getItem(KEY+'-snap');
+    if(cur0&&(!sn||cur0.length>=sn.length*0.7))localStorage.setItem(KEY+'-snap',cur0);localStorage.setItem(KEY+'-snapday',td)}}catch(_){}
+  localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('保存できませんでした（容量不足の可能性）')}}
 
 /* ========== ユーティリティ ========== */
 const $=s=>document.querySelector(s);
@@ -2600,9 +2604,10 @@ function viewSettings(){
     <div class="muted" style="margin:4px 0 10px">記録はこの端末のブラウザに保存されています。機種変更の前にはバックアップを取ってください。健康診断の結果ファイル（PDF・写真）はバックアップに含まれないため、元のファイルも保管してください。</div>
     <div class="grid2"><button class="btn sub" onclick="exportData()">バックアップを保存</button>
     <label class="btn sub" style="position:relative">バックアップから復元<input type="file" accept="application/json,.json" onchange="importData(this)" style="position:absolute;inset:0;opacity:0"></label></div>
-    <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
+    <button class="btn sub" style="margin-top:10px" onclick="rcCheck(true)">消えた記録を探して元に戻す</button>
+    <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();['-rescue','-snap','-snapday','-rescue-used','-before-restore','-snap-used'].forEach(k=>{try{localStorage.removeItem(KEY+k)}catch(e){}});FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.20　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.21　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
@@ -2633,7 +2638,44 @@ function render(){
   $('#app').innerHTML=tab==='today'?viewToday():tab==='weight'?viewBody():tab==='goal'?viewGoal():viewSettings();
   $('#nav').innerHTML=TABS.map(([k,e,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';wVal=null;wDate=null;render();scrollTo(0,0)">${e}${l}</button>`).join('');
 }
+/* ========== 消えたデータの復元 ========== */
+const RC_MAPS=[['meals','食事'],['weights','体重'],['waist','腹囲'],['steps','歩数'],['bp','血圧']];
+function rcSource(manual){ // 控えのうち、今のデータにない日が多いほうを使う
+  let best=null;
+  for(const k of manual?['-rescue','-snap','-rescue-used']:['-rescue']){try{const raw=localStorage.getItem(KEY+k);if(!raw)continue;const d=sanitizeState(JSON.parse(raw));
+    const miss=RC_MAPS.map(([m,n])=>[n,Object.keys(d[m]).filter(x=>S[m][x]==null).length]),tot=miss.reduce((a,b)=>a+b[1],0)+(d.checkups||[]).filter(c=>!(S.checkups||[]).some(x=>x.id===c.id)).length;
+    if(tot&&(!best||tot>best.tot))best={k,d,miss,tot}}catch(e){}}
+  return best;
+}
+function rcMerge(b){
+  const n=b,c=S,D=def();
+  for(const [m] of RC_MAPS)n[m]=Object.assign({},b[m],c[m]); // 同じ日は今のデータを優先
+  n.goals=Object.assign({},b.goals,c.goals);n.seen=Object.assign({},b.seen,c.seen);
+  const ids=new Set((c.checkups||[]).map(x=>x.id));n.checkups=[...(c.checkups||[]),...(b.checkups||[]).filter(x=>!ids.has(x.id))];
+  if(c.profile.sex||c.profile.age||c.profile.height)n.profile=c.profile;
+  for(const k of ['provider','geminiKey','geminiModel','apiKey','model','stepGoal','hkLast','mMode','waistBase','kAiOk','adviceOk','lastAdvice'])if(c[k]!==undefined&&c[k]!==D[k]&&c[k]!=='')n[k]=c[k];
+  return n;
+}
+function rcCheck(manual){
+  const r=rcSource(manual);if(!r){if(manual)toast('元に戻せる記録は見つかりませんでした');return}
+  openSheet(`<h3 style="display:flex;align-items:center;gap:8px"><span style="color:var(--b)">${IC.note}</span>消えたデータが見つかりました</h3>
+  <div class="muted">${r.k==='-snap'?'自動で残している前日までの控えに、今のデータにない記録があります（自分で削除した記録も含まれます）。':'アプリの不具合で表示されなくなっていた記録が、スマホの中に残っていました。'}今の記録と合わせて元に戻せます。</div>
+  <div class="stats" style="grid-template-columns:repeat(3,1fr);margin-top:12px">${r.miss.filter(x=>x[1]).map(([n,v])=>`<div class="stat"><div class="l">${n}</div><div class="v num">${v}<small style="font-size:11px"> 日分</small></div></div>`).join('')}</div>
+  <div class="muted" style="font-size:12px">同じ日に両方の記録がある場合は、今の記録を残します。</div>
+  <button class="btn" style="margin-top:14px" onclick="rcDo()">合わせて元に戻す</button>
+  <button class="btn sub" style="margin-top:8px" onclick="closeSheet()">あとで（次に開いたときにまた表示）</button>`);
+  window._rc=r;
+}
+function rcDo(){
+  const r=window._rc;if(!r)return;
+  try{localStorage.setItem(KEY+'-before-restore',JSON.stringify(S))}catch(e){}
+  S=rcMerge(r.d);save();
+  try{localStorage.setItem(KEY+r.k+'-used',localStorage.getItem(KEY+r.k));localStorage.removeItem(KEY+r.k)}catch(e){}
+  closeSheet();render();toast('データを元に戻しました');
+}
+
 render();
+setTimeout(rcCheck,400);
 hkFromURL();
 checkMonthEnd();
 </script>
