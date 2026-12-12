@@ -175,6 +175,15 @@ svg.i{width:22px;height:22px;flex:none}
 .hl-strip .d{font-size:11px;color:var(--dim)}
 .hl-strip .df{background:color-mix(in srgb,var(--leaf) 14%,transparent);border:1px solid color-mix(in srgb,var(--leaf) 35%,transparent)}
 .hl-strip .df b{color:var(--leaf)}
+.wa-sch{display:flex;gap:12px;align-items:flex-start}
+.wa-sch.due{border-color:rgba(242,193,78,.55);background:linear-gradient(90deg,rgba(242,193,78,.14),transparent)}
+.wa-cal{width:42px;height:42px;flex:none;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--d) 16%,transparent);color:var(--d)}
+.wa-cal svg{width:22px;height:22px}
+.wa-sch small{display:block;font-size:12px;color:var(--sub)}.wa-sch small b{color:var(--ink)}
+.wa-nx{font-size:15px;margin-top:2px}.wa-nx b{font-size:20px;color:var(--d)}
+.wa-st{font-size:13px;font-weight:700;margin-top:2px}
+.wa-n2{font-size:12px;color:var(--dim);margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.wa-n2 .lnk{font-size:12px;color:var(--l);text-decoration:underline;background:none;border:0;padding:0}
 .low-tag.old{background:rgba(255,255,255,.06);color:var(--sub)}
 .lbl-card{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,#16212F,#121B26)}
 .lbl-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--sub)}
@@ -375,6 +384,8 @@ const IC={
  camera:SV('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'),
  image:SV('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'),
  copy:SV('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+ tape:SV('<path d="M3 12a9 5 0 0 1 18 0v5a9 5 0 0 1-18 0z"/><path d="M3 12a9 5 0 0 0 18 0M7 16v2M11 16.8v2.2M15 16.6v2.2"/>'),
+ cal:SV('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><circle cx="16" cy="15.5" r="1.6" fill="currentColor"/>'),
  clip:SV('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>'),
  link:SV('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
  pen:SV('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')
@@ -455,7 +466,7 @@ const FOODS=[
 ];
 const CATS=['すべて','主食','主菜','副菜','果物・乳','間食','飲み物'];
 
-function def(){return {profile:{sex:'',age:'',height:'',activity:1.375,manualKcal:''},meals:{},weights:{},steps:{},bp:{},stepGoal:8000,goals:{},seen:{},provider:'gemini',geminiKey:'',geminiModel:'gemini-flash-latest',apiKey:'',model:'claude-sonnet-5-5'}}
+function def(){return {profile:{sex:'',age:'',height:'',activity:1.375,manualKcal:''},meals:{},weights:{},waist:{},steps:{},bp:{},stepGoal:8000,goals:{},seen:{},provider:'gemini',geminiKey:'',geminiModel:'gemini-flash-latest',apiKey:'',model:'claude-sonnet-5-5'}}
 
 /* ========== データの検証（不正なデータを取り込まない） ========== */
 const RE_DAY=/^\d{4}-\d{2}-\d{2}$/,RE_YM=/^\d{4}-\d{2}$/,RE_ID=/^[0-9a-z]{1,24}$/,RE_MODEL=/^[A-Za-z0-9._-]{1,64}$/;
@@ -482,6 +493,8 @@ function sanitizeState(d){
   const days=(src,fn)=>{const out={};if(!isObj(src))return out;for(const k of Object.keys(src)){if(!RE_DAY.test(k))continue;const v=fn(src[k]);if(v!=null)out[k]=v}return out};
   o.meals=days(d.meals,a=>{if(!Array.isArray(a))return null;const l=a.slice(0,200).map(sanitizeItem).filter(Boolean);return l.length?l:null});
   o.weights=days(d.weights,v=>{const x=vNum(v,20,300);return x==null?null:Math.round(x*10)/10});
+  o.waist=days(d.waist,v=>{const x=vNum(v,40,200);return x==null?null:Math.round(x*10)/10});
+  if(typeof d.waistBase==='string'&&RE_DAY.test(d.waistBase)&&!isNaN(parse(d.waistBase))&&parse(d.waistBase).getDay()===6)o.waistBase=d.waistBase;
   o.steps=days(d.steps,v=>{const x=vNum(v,0,200000);return x==null?null:Math.round(x)});
   o.bp=days(d.bp,sanitizeBP);
   o.stepGoal=Math.round(vNum(d.stepGoal,1000,100000)??8000);
@@ -586,13 +599,15 @@ const CHK_ITEMS=[
   {k:'weight',n:'体重',ok:d=>S.weights[d]!=null,go:"openBody('weight')"},
   {k:'bpam',n:'血圧（朝）',ok:d=>!!(S.bp[d]&&S.bp[d].am),go:"bpSlot='am';openBody('bp')"},
   {k:'bppm',n:'血圧（夜）',ok:d=>!!(S.bp[d]&&S.bp[d].pm),go:"bpSlot='pm';openBody('bp')"},
-  {k:'steps',n:'歩数',ok:d=>S.steps[d]!=null,go:"openBody('steps')"}];
-function chkMissing(d){return CHK_ITEMS.filter(x=>!x.ok(d))}
+  {k:'steps',n:'歩数',ok:d=>S.steps[d]!=null,go:"openBody('steps')"},
+  {k:'waist',n:'腹囲（隔週土曜）',on:d=>waIsDay(d),ok:d=>S.waist[d]!=null||[1,2,3,4,5,6].some(i=>S.waist[addDays(d,i)]!=null&&addDays(d,i)<=TODAY())||[1,2].some(i=>S.waist[addDays(d,-i)]!=null),go:"waDate=cur;openBody('waist')"}];
+function chkItems(d){return CHK_ITEMS.filter(x=>!x.on||x.on(d))}
+function chkMissing(d){return chkItems(d).filter(x=>!x.ok(d))}
 function chkStart(){ // 記録を始めた日（それより前の日は未登録として数えない）
   const ks=[...Object.keys(S.meals),...Object.keys(S.weights),...Object.keys(S.steps),...Object.keys(S.bp)].sort();return ks[0]||TODAY()}
 function chkCard(){
   const miss=chkMissing(cur),st=chkStart();
-  const list=CHK_ITEMS.map(x=>{const ok=x.ok(cur);
+  const list=chkItems(cur).map(x=>{const ok=x.ok(cur);
     return ok?`<span class="chk-i done">${IC.check}${x.n}</span>`:`<button class="chk-i todo" onclick="${x.go}">${IC.plus}${x.n}</button>`}).join('');
   const past=[];for(let i=1;i<=7;i++){const d=addDays(TODAY(),-i);if(d<st)break;const m=chkMissing(d).length;if(m)past.push([d,m])}
   const pastHtml=past.length?`<div class="chk-past">過去7日の未登録：${past.map(([d,m])=>{const t=parse(d);return `<button onclick="cur='${d}';render();scrollTo(0,0)">${t.getMonth()+1}/${t.getDate()}(${WD[t.getDay()]})<b>${m}</b></button>`}).join('')}</div>`:'';
@@ -1059,11 +1074,12 @@ function openRec(type,k){
   const date=`<label class="f">日付<input class="field" id="rd" type="date" max="${TODAY()}" value="${k}"></label>`;
   let body='';
   if(type==='weights')body=`<label class="f">体重（kg）<input class="field" id="rv" type="number" inputmode="decimal" step="0.1" value="${S.weights[k].toFixed(1)}"></label>`;
+  else if(type==='waist')body=`<label class="f">腹囲（cm）<input class="field" id="rv" type="number" inputmode="decimal" step="0.1" value="${S.waist[k].toFixed(1)}"></label>`;
   else if(type==='steps')body=`<label class="f">歩数<input class="field" id="rv" type="number" inputmode="numeric" value="${S.steps[k]}"></label>`;
   else{const r=S.bp[k]||{};const row=(sl,lab)=>{const x=r[sl]||{};return `<label class="f">${lab}（空欄なら記録なし）</label><div class="bpin" style="margin-top:4px">
       <label>最高<input id="${sl}s" type="number" inputmode="numeric" value="${x.s??''}"></label><label>最低<input id="${sl}d" type="number" inputmode="numeric" value="${x.d??''}"></label><label>脈拍<input id="${sl}p" type="number" inputmode="numeric" value="${x.p??''}"></label></div>`};
     body=row('am','朝')+row('pm','夜');}
-  const t={weights:'体重',steps:'歩数',bp:'血圧'}[type];
+  const t={weights:'体重',waist:'腹囲',steps:'歩数',bp:'血圧'}[type];
   openSheet(`<h3>${t}の記録を訂正</h3><div class="muted">${fmtDate(k)}の記録</div>${date}${body}
   <button class="btn" style="margin-top:18px" onclick="saveRec()">訂正を保存</button>
   <button class="btn warn" style="margin-top:8px" onclick="if(confirm('この記録を削除しますか？')){delete S[recEdit.type][recEdit.k];save();closeSheet();render();toast('削除しました')}">この記録を削除</button>`);
@@ -1073,6 +1089,7 @@ function saveRec(){
   if(!date){toast('日付を選んでください');return}
   let val;
   if(type==='weights'){val=r1(+$('#rv').value);if(!(val>20&&val<300)){toast('体重を正しく入力してください');return}}
+  else if(type==='waist'){val=r1(+$('#rv').value);if(!($('#rv').value!==''&&val>=40&&val<=200)){toast('腹囲を正しく入力してください');return}}
   else if(type==='steps'){val=Math.round(+$('#rv').value);if(!(val>=0&&val<200000)||$('#rv').value===''){toast('歩数を正しく入力してください');return}}
   else{
     val={};
@@ -1093,10 +1110,10 @@ function saveRec(){
 /* ========== 体重 ========== */
 let wDate=null,wVal=null;
 let bodyMode='weight',bpSlot='am',sRange=30,bRange=30;
-function openBody(m){bodyMode=m;tab='weight';wDate=cur;wVal=null;render();scrollTo(0,0)}
+function openBody(m){bodyMode=m;tab='weight';wDate=cur;wVal=null;if(m!=='waist')waDate=null;render();scrollTo(0,0)}
 function viewBody(){
-  const seg=`<div class="seg" style="margin-bottom:12px">${[['weight',IC.scale+'体重'],['steps',IC.steps+'歩数'],['bp',IC.heart+'血圧'],['kenshin',IC.clip+'健診']].map(([k,l])=>`<button class="${bodyMode===k?'on':''}" onclick="bodyMode='${k}';render()">${l}</button>`).join('')}</div>`;
-  const body=bodyMode==='weight'?viewWeight():bodyMode==='steps'?viewSteps():bodyMode==='kenshin'?viewKenshin():viewBP();
+  const seg=`<div class="seg" style="margin-bottom:12px">${[['weight',IC.scale+'体重'],['steps',IC.steps+'歩数'],['bp',IC.heart+'血圧'],['waist',IC.tape+'腹囲'],['kenshin',IC.clip+'健診']].map(([k,l])=>`<button class="${bodyMode===k?'on':''}" onclick="bodyMode='${k}';render()">${l}</button>`).join('')}</div>`;
+  const body=bodyMode==='waist'?viewWaist():bodyMode==='weight'?viewWeight():bodyMode==='steps'?viewSteps():bodyMode==='kenshin'?viewKenshin():viewBP();
   return `<div class="top"><div class="brand"><span class="bi">${IC.trend}</span>からだの記録</div></div>${seg}${body}`;
 }
 function dateInput(){return `<input type="date" class="field" value="${wDate}" max="${TODAY()}" onchange="wDate=this.value;wVal=null;render()">`}
@@ -1757,6 +1774,113 @@ async function kaPdf(id){
   }finally{if(wrap)wrap.remove();kaPBusy=false;if(btn)btn.disabled=false}
 }
 
+
+/* ========== 腹囲（隔週土曜日に計測） ========== */
+let waRange=180,waDate=null;
+function waKeys(){return Object.keys(S.waist||{}).sort()}
+function waSat(d){const t=parse(d);return addDays(d,(6-t.getDay()+7)%7)} // その日以降で最初の土曜日
+function waBase(){ // 計測する土曜日の基準
+  if(S.waistBase)return S.waistBase;
+  const ks=waKeys();if(ks.length){const t=parse(ks[0]);return addDays(ks[0],6-t.getDay())} // 最初の記録の週の土曜日
+  return waSat(TODAY());
+}
+function waIsDay(d){ // 計測日（隔週の土曜日）か
+  if(parse(d).getDay()!==6)return false;
+  const w=Math.round((parse(d)-parse(waBase()))/(7*864e5));return ((w%2)+2)%2===0;
+}
+function waNext(from){let d=waSat(from);if(!waIsDay(d))d=addDays(d,7);return d}
+function waRef(){return S.profile.sex==='female'?90:85}
+function waMd(d){const t=parse(d);return `${t.getMonth()+1}/${t.getDate()}(${WD[t.getDay()]})`}
+function waSchedule(){
+  const today=TODAY(),done=waIsDay(today)&&S.waist[today]!=null,nx=done?addDays(today,14):waNext(today),nx2=addDays(nx,14);
+  const days=Math.round((parse(nx)-parse(today))/864e5);
+  const lastDay=addDays(nx,-14),missed=!done&&lastDay<today&&lastDay>=addDays(today,-6)&&S.waist[lastDay]==null&&!waKeys().some(k=>k>lastDay);
+  const st=done?['今日の計測は完了しました','var(--pos)']:nx===today?['今日は腹囲を測る日です','var(--b)']:[`次の計測日まで あと${days}日`,'var(--sub)'];
+  return `<section class="card wa-sch ${nx===today&&!done?'due':''}">
+    <div class="wa-cal">${IC.cal}</div>
+    <div style="flex:1;min-width:0"><small>腹囲は<b>2週間に1回・土曜日</b>に測ります</small>
+      <div class="wa-nx">次の計測日 <b class="num">${waMd(nx)}</b></div>
+      <div class="wa-st" style="color:${st[1]}">${st[0]}</div>
+      ${missed?`<div class="wa-st" style="color:var(--warn)">${waMd(lastDay)}の計測がまだです。今日測ってもかまいません。</div>`:''}
+      <div class="wa-n2">その次：${waMd(nx2)}　<button class="lnk" onclick="waShift()">計測する週を1週ずらす</button></div>
+    </div></section>`;
+}
+function waShift(){
+  if(!confirm('計測する土曜日を1週ずらします。\n（例：今の予定が12/12なら、12/19からの隔週になります）'))return;
+  S.waistBase=addDays(waBase(),7);save();render();toast(`次の計測日は ${waMd(waNext(TODAY()))} です`);
+}
+function viewWaist(){
+  waDate=waDate||(waIsDay(cur)||S.waist[cur]!=null?cur:TODAY());
+  const ks=waKeys(),n=ks.length,last=n?S.waist[ks[n-1]]:null,prev=n>1?S.waist[ks[n-2]]:null,first=n?S.waist[ks[0]]:null;
+  const cv=S.waist[waDate]??last??'';const ref=waRef();
+  const dt=(v)=>v==null?'—':(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(1);
+  const dc=v=>v==null?'':v<0?'down':v>0?'up':'';
+  return `${waSchedule()}
+  <section class="card">
+    <input type="date" class="field" value="${waDate}" max="${TODAY()}" onchange="waDate=this.value;render()">
+    <div class="muted" style="margin-top:6px">${waIsDay(waDate)?`<span style="color:var(--b)">● ${waMd(waDate)}は計測日です</span>`:`${waMd(waDate)}は計測日ではありませんが、記録できます`}</div>
+    <div class="winput">
+      <button onclick="waStep(-0.5)" aria-label="0.5cm減らす">−</button>
+      <input id="wav" type="number" inputmode="decimal" step="0.1" value="${cv===''?'':(+cv).toFixed(1)}" placeholder="85.0">
+      <span class="u">cm</span>
+      <button onclick="waStep(0.5)" aria-label="0.5cm増やす">＋</button>
+    </div>
+    <button class="btn" onclick="saveWaist()">${S.waist[waDate]!=null?'腹囲を更新':'腹囲を記録'}</button>
+    <div class="muted" style="margin-top:10px;font-size:12px">測り方：朝、立った姿勢で軽く息を吐いたときに、<b>おへその高さ</b>でメジャーを水平に巻きます。毎回同じ条件で測りましょう。</div>
+  </section>
+  <div class="stats" style="grid-template-columns:1fr 1fr">
+    <div class="stat"><div class="l">最新${n?`（${+ks[n-1].slice(5,7)}/${+ks[n-1].slice(8)}）`:''}</div><div class="v num">${last!=null?last.toFixed(1):'—'}<small style="font-size:11px"> cm</small></div></div>
+    <div class="stat"><div class="l">基準（${S.profile.sex==='female'?'女性':'男性'}）</div><div class="v num">${ref}<small style="font-size:11px"> cm未満</small></div>${last!=null?`<div class="l" style="font-size:11px;color:${last<ref?'var(--pos)':'var(--warn)'}">${last<ref?`基準より ${(ref-last).toFixed(1)}cm 下`:`基準より ${(last-ref).toFixed(1)}cm 上`}</div>`:''}</div>
+    <div class="stat"><div class="l">前回比</div><div class="v num ${dc(prev!=null?last-prev:null)}">${dt(prev!=null?r1(last-prev):null)}<small style="font-size:11px"> cm</small></div></div>
+    <div class="stat"><div class="l">はじめから</div><div class="v num ${dc(n>1?last-first:null)}">${dt(n>1?r1(last-first):null)}<small style="font-size:11px"> cm</small></div>${n>1?`<div class="l" style="font-size:11px">${+ks[0].slice(5,7)}/${+ks[0].slice(8)}の${first.toFixed(1)}cmから</div>`:''}</div>
+  </div>
+  <div class="h2">推移</div>
+  <section class="card">
+    <div class="chips">${[[90,'3か月'],[180,'半年'],[365,'1年'],[0,'全期間']].map(([d,l])=>`<button class="chip ${waRange===d?'on':''}" onclick="waRange=${d};render()">${l}</button>`).join('')}</div>
+    ${waChart()}
+    <div class="muted" style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px"><span><span style="color:var(--d)">●</span> 腹囲</span><span><span style="color:var(--warn)">┅</span> 基準 ${ref}cm</span><span><span style="color:rgba(60,201,166,.6)">━</span> 体重（参考）</span></div>
+  </section>
+  <div class="h2">記録一覧 <span style="font-size:12px;color:var(--dim)">（タップで訂正・削除）</span></div>
+  <section class="card">${n?`<ul class="list">${ks.slice().reverse().map((k,i,a)=>{const v=S.waist[k],pv=a[i+1]!=null?S.waist[a[i+1]]:null,d=pv!=null?r1(v-pv):null,w=S.weights[k];
+    return `<li class="tap" onclick="openRec('waist','${k}')"><span style="flex:1">${fmtDate(k)}${parse(k).getDay()===6?'':' <span class="low-tag old">土曜以外</span>'}${w!=null?`<small class="muted" style="display:block;font-size:11.5px">体重 ${w.toFixed(1)}kg</small>`:''}</span>${d!=null?`<span class="num ${dc(d)}" style="font-size:12.5px;margin-right:8px">${dt(d)}</span>`:''}<b class="num">${v.toFixed(1)} cm</b><span class="ed">${IC.pen}</span></li>`}).join('')}</ul>`
+    :'<div class="muted">まだ記録がありません。次の計測日に測って記録しましょう。</div>'}</section>`;
+}
+function waStep(d){const e=$('#wav');e.value=(Math.max(40,(+e.value||waKeys().length&&S.waist[waKeys().slice(-1)[0]]||85)+d)).toFixed(1)}
+function saveWaist(){
+  const v=r1(+$('#wav').value);if(!($('#wav').value!==''&&v>=40&&v<=200)){toast('腹囲を正しく入力してください（cm）');return}
+  if(!S.waistBase)S.waistBase=waBase(); // 計測日の基準を固定
+  const pk=waKeys().filter(k=>k<waDate),pv=pk.length?S.waist[pk[pk.length-1]]:null;
+  S.waist[waDate]=v;save();render();
+  toast(`${fmtDate(waDate)}　腹囲 ${v.toFixed(1)}cmを記録しました${pv!=null?`（前回比 ${v-pv>0?'+':''}${(v-pv).toFixed(1)}cm）`:''}`);
+}
+function waChart(){
+  let ks=waKeys();if(waRange){const from=addDays(TODAY(),-waRange);ks=ks.filter(k=>k>=from)}
+  if(ks.length<2)return `<div class="muted" style="padding:40px 0;text-align:center">${ks.length?'2回分以上記録すると':'記録すると'}グラフが表示されます</div>`;
+  const W=340,H=210,L=34,R=34,T=22,B=26,ref=waRef();
+  const t0=parse(ks[0]).getTime(),t1=parse(ks[ks.length-1]).getTime(),span=Math.max(t1-t0,864e5);
+  const vals=ks.map(k=>S.waist[k]);
+  let lo=Math.min(...vals,ref),hi=Math.max(...vals,ref);const pd=Math.max((hi-lo)*0.18,1);lo-=pd;hi+=pd;
+  const X=t=>L+(t-t0)/span*(W-L-R),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  // 体重（参考・右の目盛り）
+  const wk=wKeys().filter(k=>k>=ks[0]&&k<=ks[ks.length-1]);let wl='',wax='';
+  if(wk.length>1){const wv=wk.map(k=>S.weights[k]);let a=Math.min(...wv),b=Math.max(...wv);const p2=Math.max((b-a)*0.18,0.5);a-=p2;b+=p2;
+    const Yw=v=>T+(b-v)/(b-a)*(H-T-B);
+    wl=`<path d="${wk.map((k,i)=>(i?'L':'M')+X(parse(k).getTime()).toFixed(1)+' '+Yw(S.weights[k]).toFixed(1)).join(' ')}" fill="none" stroke="rgba(60,201,166,.45)" stroke-width="1.4" stroke-linejoin="round"/>`;
+    for(let i=0;i<=3;i++){const v=a+(b-a)*i/3;wax+=`<text x="${W-R+5}" y="${Yw(v)+4}" font-size="9.5" font-family="DM Sans,sans-serif" fill="rgba(60,201,166,.7)">${v.toFixed(1)}</text>`}
+    wax+=`<text x="${W-2}" y="${T-8}" text-anchor="end" font-size="9.5" fill="rgba(60,201,166,.7)">体重kg</text>`}
+  let grid='';for(let i=0;i<=3;i++){const v=lo+(hi-lo)*i/3,y=Y(v);grid+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.06)"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="10" font-family="DM Sans,sans-serif" fill="var(--dim)">${v.toFixed(0)}</text>`}
+  grid+=`<text x="${L-6}" y="${T-8}" text-anchor="end" font-size="9.5" fill="var(--dim)">cm</text>`;
+  let xl='';for(let i=0;i<=3;i++){const t=t0+span*i/3,d=new Date(t);xl+=`<text x="${X(t)}" y="${H-8}" text-anchor="${i===0?'start':i===3?'end':'middle'}" font-size="10" font-family="DM Sans,sans-serif" fill="var(--dim)">${d.getMonth()+1}/${d.getDate()}</text>`}
+  const rl=`<line x1="${L}" x2="${W-R}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="4 4"/><text x="${L+4}" y="${Y(ref)-5}" font-size="10" font-weight="700" fill="var(--warn)">基準 ${ref}</text>`;
+  const pts=ks.map(k=>[X(parse(k).getTime()),Y(S.waist[k])]);
+  const line=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const showLab=pts.length<=16;
+  const dots=pts.map((p,i)=>{const isL=i===pts.length-1;return `<circle cx="${p[0]}" cy="${p[1]}" r="${isL?5:3.2}" fill="${isL?'var(--card)':'var(--d)'}" stroke="var(--d)" stroke-width="${isL?2.5:0}"/>`+
+    ((showLab||isL)&&(isL||Math.abs(p[0]-pts[pts.length-1][0])>28)?`<text x="${p[0]}" y="${p[1]-9}" text-anchor="${i===0?'start':isL?'end':'middle'}" font-size="${isL?11:10}" font-weight="${isL?700:400}" font-family="DM Sans,sans-serif" fill="${isL?'var(--d)':'var(--sub)'}">${vals[i].toFixed(1)}</text>`:'')}).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="腹囲の推移グラフ">${grid}${xl}${rl}${wl}${wax}
+    <path d="${line}" fill="none" stroke="var(--d)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
+}
+
 /* ========== 月間目標 ========== */
 const ymOf=d=>d.slice(0,7);
 function monthInfo(ym){
@@ -1863,7 +1987,8 @@ function advSummary(from,to){
     血圧:B.reads.length?{測定回数:B.reads.length,朝の平均:B.am?`${Math.round(B.am.s)}/${Math.round(B.am.d)}`:null,夜の平均:B.pm?`${Math.round(B.pm.s)}/${Math.round(B.pm.d)}`:null,
       最高:`${B.maxS.s}/${B.maxS.d}`,基準135_85以上の回数:B.over,脈拍平均:B.pulse?Math.round(B.pulse):null}:'記録なし',
     体重:W.keys.length?{最初:`${W.firstD} ${W.first}kg`,最新:`${W.lastD} ${W.last}kg`,増減kg:r(W.diff),週あたりkg:W.pace!=null?Math.round(W.pace*100)/100:null,
-      BMI:W.bmi?r(W.bmi):null,今月の目標体重kg:W.goal}:'記録なし'
+      BMI:W.bmi?r(W.bmi):null,今月の目標体重kg:W.goal}:'記録なし',
+    腹囲:(()=>{const a=waKeys().filter(k=>k<=to),b=a.filter(k=>k>=from);if(!a.length)return '記録なし';return {測り方:'隔週の土曜日に計測',基準cm:waRef(),最新:`${a[a.length-1]} ${S.waist[a[a.length-1]]}cm`,期間中の記録:b.map(k=>`${k} ${S.waist[k]}cm`),最初の記録:`${a[0]} ${S.waist[a[0]]}cm`}})()
   };
 }
 
@@ -2477,7 +2602,7 @@ function viewSettings(){
     <label class="btn sub" style="position:relative">バックアップから復元<input type="file" accept="application/json,.json" onchange="importData(this)" style="position:absolute;inset:0;opacity:0"></label></div>
     <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.19　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.20　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
