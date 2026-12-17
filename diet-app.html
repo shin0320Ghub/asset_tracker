@@ -1280,7 +1280,7 @@ function hkHelp(){
   </ol>
   <details style="margin-top:12px;font-size:13.5px"><summary style="cursor:pointer;color:var(--l)">文章で作れないとき（手で作る方法）</summary>
   <ol style="padding-left:18px;margin:8px 0 0;line-height:1.7">
-  <li>「ヘルスケアサンプルを検索」：種類 <b>歩数</b>、開始日 過去7日間、グループ分け <b>日</b>、単位 歩。→「各項目を繰り返す」の中で、開始日を書式 <b>yyyy-MM-dd</b> にして、テキスト「<b>日付=値</b>」。→ 結果を変数「まとめ」に追加。</li>
+  <li>「ヘルスケアサンプルを検索」：種類 <b>歩数</b>、<b>ソースが（このiPhoneの名前）</b>、開始日 過去7日間、グループ分け <b>日</b>、単位 歩。→「各項目を繰り返す」の中で、開始日を書式 <b>yyyy-MM-dd</b> にして、テキスト「<b>日付=値</b>」。→ 結果を変数「まとめ」に追加。</li>
   <li>「ヘルスケアサンプルを検索」：種類 <b>体重</b>、過去7日間、単位 kg（グループ分けなし）。→ 繰り返しの中で、開始日を書式 <b>yyyy-MM-dd HH:mm</b> にして、テキスト「<b>体重 日時=値</b>」。→「まとめ」に追加。</li>
   <li>同じように、種類 <b>収縮期血圧</b>（最高）でテキスト「<b>上 日時=値</b>」、種類 <b>拡張期血圧</b>（最低）でテキスト「<b>下 日時=値</b>」。→「まとめ」に追加。</li>
   <li>最後に「テキストを結合」（まとめ、区切り文字 <b>改行</b>）→「クリップボードにコピー」。</li>
@@ -1290,7 +1290,7 @@ function hkHelp(){
   <button class="btn sub" style="margin-top:14px" onclick="closeSheet()">閉じる</button>`);
 }
 const HK_DESC='ヘルスケアから過去7日分のデータを読み取り、次の形式のテキストを改行区切りで1つにまとめて、クリップボードにコピーする。名前は「からだノート歩数」。'
- +'①歩数：日ごとの合計を「yyyy-MM-dd=歩数」（例 2026-12-17=6512）。'
+ +'①歩数：ソースがこのiPhoneのものだけに絞り、日ごとの合計を「yyyy-MM-dd=歩数」（例 2026-12-17=6512）。Apple Watchの歩数は含めない。'
  +'②体重：記録ごとに「体重 yyyy-MM-dd HH:mm=kgの数値」（例 体重 2026-12-17 07:10=72.4）。'
  +'③収縮期血圧：記録ごとに「上 yyyy-MM-dd HH:mm=数値」。'
  +'④拡張期血圧：記録ごとに「下 yyyy-MM-dd HH:mm=数値」。'
@@ -2664,7 +2664,7 @@ function viewSettings(){
     <button class="btn sub" style="margin-top:10px" onclick="rcCheck(true)">消えた記録を探して元に戻す</button>
     <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();['-rescue','-snap','-snapday','-rescue-used','-before-restore','-snap-used'].forEach(k=>{try{localStorage.removeItem(KEY+k)}catch(e){}});FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.22　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.23　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
