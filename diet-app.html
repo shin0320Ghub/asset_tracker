@@ -184,6 +184,18 @@ svg.i{width:22px;height:22px;flex:none}
 .wa-st{font-size:13px;font-weight:700;margin-top:2px}
 .wa-n2{font-size:12px;color:var(--dim);margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
 .wa-n2 .lnk{font-size:12px;color:var(--l);text-decoration:underline;background:none;border:0;padding:0}
+.sw{margin-top:14px;padding:12px;border-radius:14px;background:rgba(242,193,78,.08);border:1px solid rgba(242,193,78,.25)}
+.sw-h{font-size:13px;color:var(--sub)}.sw-h b{font-size:15px;color:var(--warn);margin:0 2px}
+.sw-c{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.sw-c button{height:40px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--ink);font-size:13.5px;font-weight:600}
+.sw-c button.on{background:var(--warn);border-color:var(--warn);color:#1a1405}
+.sw-o{display:flex;gap:6px;margin-top:8px}.sw-o .field{flex:1;min-width:0}.sw-o .btn{width:auto;padding:0 16px;height:auto}
+.sw-ok{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--pos);margin-top:8px}.sw-ok svg{width:14px;height:14px;flex:none}
+.sw-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(255,255,255,.06)}
+.sw-sick{color:#FF8A86}.sw-rain{color:#7FA8FF}.sw-time{color:#F2C14E}.sw-other{color:#B4A8FF}
+.sw-bar{display:flex;height:12px;border-radius:999px;overflow:hidden;gap:2px;margin-top:10px}.sw-bar i{display:block}
+.sw-lg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12.5px;color:var(--sub)}
+.sw-lg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}.sw-lg b{color:var(--ink)}
 .low-tag.old{background:rgba(255,255,255,.06);color:var(--sub)}
 .lbl-card{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,#16212F,#121B26)}
 .lbl-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--sub)}
@@ -466,7 +478,9 @@ const FOODS=[
 ];
 const CATS=['すべて','主食','主菜','副菜','果物・乳','間食','飲み物'];
 
-function def(){return {profile:{sex:'',age:'',height:'',activity:1.375,manualKcal:''},meals:{},weights:{},waist:{},steps:{},bp:{},stepGoal:8000,goals:{},seen:{},provider:'gemini',geminiKey:'',geminiModel:'gemini-flash-latest',apiKey:'',model:'claude-sonnet-5-5'}}
+const SW_KEYS=['sick','rain','time','other'];
+const SW_LBL={sick:'体調不良',rain:'雨',time:'時間不足',other:'その他'};
+function def(){return {profile:{sex:'',age:'',height:'',activity:1.375,manualKcal:''},meals:{},weights:{},waist:{},steps:{},stepWhy:{},bp:{},stepGoal:8000,goals:{},seen:{},provider:'gemini',geminiKey:'',geminiModel:'gemini-flash-latest',apiKey:'',model:'claude-sonnet-5-5'}}
 
 /* ========== データの検証（不正なデータを取り込まない） ========== */
 const RE_DAY=/^\d{4}-\d{2}-\d{2}$/,RE_YM=/^\d{4}-\d{2}$/,RE_ID=/^[0-9a-z]{1,24}$/,RE_MODEL=/^[A-Za-z0-9._-]{1,64}$/;
@@ -495,6 +509,7 @@ function sanitizeState(d){
   o.weights=days(d.weights,v=>{const x=vNum(v,20,300);return x==null?null:Math.round(x*10)/10});
   o.waist=days(d.waist,v=>{const x=vNum(v,40,200);return x==null?null:Math.round(x*10)/10});
   if(typeof d.waistBase==='string'&&RE_DAY.test(d.waistBase)&&new Date(d.waistBase+'T00:00:00').getDay()===6)o.waistBase=d.waistBase;
+  o.stepWhy=days(d.stepWhy,v=>isObj(v)&&SW_KEYS.includes(v.r)?(v.r==='other'?{r:'other',t:vStr(v.t,60)}:{r:v.r}):null);
   o.steps=days(d.steps,v=>{const x=vNum(v,0,200000);return x==null?null:Math.round(x)});
   o.bp=days(d.bp,sanitizeBP);
   o.stepGoal=Math.round(vNum(d.stepGoal,1000,100000)??8000);
@@ -1079,14 +1094,14 @@ function openRec(type,k){
   let body='';
   if(type==='weights')body=`<label class="f">体重（kg）<input class="field" id="rv" type="number" inputmode="decimal" step="0.1" value="${S.weights[k].toFixed(1)}"></label>`;
   else if(type==='waist')body=`<label class="f">腹囲（cm）<input class="field" id="rv" type="number" inputmode="decimal" step="0.1" value="${S.waist[k].toFixed(1)}"></label>`;
-  else if(type==='steps')body=`<label class="f">歩数<input class="field" id="rv" type="number" inputmode="numeric" value="${S.steps[k]}"></label>`;
+  else if(type==='steps'){swTmp=S.stepWhy[k]?{...S.stepWhy[k]}:null;body=`<label class="f">歩数<input class="field" id="rv" type="number" inputmode="numeric" value="${S.steps[k]}" oninput="swRecToggle()"></label><div id="swrec">${S.steps[k]<S.stepGoal?swPanel(k,'r'):''}</div>`;}
   else{const r=S.bp[k]||{};const row=(sl,lab)=>{const x=r[sl]||{};return `<label class="f">${lab}（空欄なら記録なし）</label><div class="bpin" style="margin-top:4px">
       <label>最高<input id="${sl}s" type="number" inputmode="numeric" value="${x.s??''}"></label><label>最低<input id="${sl}d" type="number" inputmode="numeric" value="${x.d??''}"></label><label>脈拍<input id="${sl}p" type="number" inputmode="numeric" value="${x.p??''}"></label></div>`};
     body=row('am','朝')+row('pm','夜');}
   const t={weights:'体重',waist:'腹囲',steps:'歩数',bp:'血圧'}[type];
   openSheet(`<h3>${t}の記録を訂正</h3><div class="muted">${fmtDate(k)}の記録</div>${date}${body}
   <button class="btn" style="margin-top:18px" onclick="saveRec()">訂正を保存</button>
-  <button class="btn warn" style="margin-top:8px" onclick="if(confirm('この記録を削除しますか？')){delete S[recEdit.type][recEdit.k];save();closeSheet();render();toast('削除しました')}">この記録を削除</button>`);
+  <button class="btn warn" style="margin-top:8px" onclick="if(confirm('この記録を削除しますか？')){delete S[recEdit.type][recEdit.k];if(recEdit.type==='steps')delete S.stepWhy[recEdit.k];save();closeSheet();render();toast('削除しました')}">この記録を削除</button>`);
 }
 function saveRec(){
   const {type,k}=recEdit,date=$('#rd').value;
@@ -1107,7 +1122,9 @@ function saveRec(){
   }
   if(date!==k&&S[type][date]!=null&&!confirm(`${fmtDate(date)}にはすでに記録があります。上書きしますか？`))return;
   if(date!==k)delete S[type][k];
-  S[type][date]=val;save();closeSheet();render();
+  S[type][date]=val;
+  if(type==='steps'){if(date!==k)delete S.stepWhy[k];if(val<S.stepGoal&&swTmp)S.stepWhy[date]=swTmp;else if(val>=S.stepGoal)delete S.stepWhy[date];else delete S.stepWhy[date]}
+  save();closeSheet();render();
   toast(date!==k?`${fmtDate(date)}に移動しました`:'訂正を保存しました');
 }
 
@@ -1138,12 +1155,14 @@ function viewSteps(){
       <button onclick="stepS(500)" aria-label="500歩増やす">＋</button>
     </div>
     <button class="btn" onclick="saveSteps()">${v!=null?'歩数を更新':'歩数を記録'}</button>
+    ${v!=null&&v<S.stepGoal?swPanel(wDate,'p'):''}
   </section>
   <div class="stats">
     <div class="stat"><div class="l">この日</div><div class="v num">${v!=null?v.toLocaleString():'—'}</div></div>
     <div class="stat"><div class="l">7日平均</div><div class="v num">${avg!=null?avg.toLocaleString():'—'}</div></div>
     <div class="stat"><div class="l">30日の達成</div><div class="v num">${d30.length?hit+'<small style="font-size:11px"> 日</small>':'—'}</div></div>
   </div>
+  ${swSummary()}
   <div class="h2">推移</div>
   <section class="card">
     <div class="chips">${[[7,'1週間'],[30,'1か月'],[90,'3か月']].map(([d,l])=>`<button class="chip ${sRange===d?'on':''}" onclick="sRange=${d};render()">${l}</button>`).join('')}</div>
@@ -1153,7 +1172,57 @@ function viewSteps(){
   <section class="card"><label class="f" style="margin-top:0">1日の目標歩数<input class="field" type="number" inputmode="numeric" value="${S.stepGoal}" onchange="S.stepGoal=Math.max(1000,+this.value||8000);save();render()"></label></section>
   <div class="tip"><div class="face">${IC.doctor}</div><div><b>管理栄養士より</b>歩数を1,000歩増やすと、およそ30〜40kcalの消費になります。食事を減らしすぎるより、少し歩く量を増やす方が筋肉を保ちやすく、リバウンドしにくくなります。</div></div>
   <div class="h2">記録一覧 <span style="font-size:12px;color:var(--dim)">（タップで訂正・削除）</span></div>
-  <section class="card">${ks.length?`<ul class="list">${ks.slice(-30).reverse().map(k=>`<li class="tap" onclick="openRec('steps','${k}')"><span style="flex:1">${fmtDate(k)}</span><b class="num">${S.steps[k].toLocaleString()} 歩</b><span class="ed">${IC.pen}</span></li>`).join('')}</ul>`:'<div class="muted">まだ記録がありません。上の「ヘルスケアから取り込む」で自動入力できます。</div>'}</section>`;
+  <section class="card">${ks.length?`<ul class="list">${ks.slice(-30).reverse().map(k=>`<li class="tap" onclick="openRec('steps','${k}')"><span style="flex:1">${fmtDate(k)}${S.steps[k]<S.stepGoal?`<small style="display:block;font-size:11.5px;margin-top:2px">${S.stepWhy[k]?`<span class="sw-tag sw-${S.stepWhy[k].r}">${SW_LBL[S.stepWhy[k].r]}${S.stepWhy[k].t?'：'+esc(S.stepWhy[k].t):''}</span>`:'<span class="muted">目標未満・理由なし</span>'}</small>`:''}</span><b class="num">${S.steps[k].toLocaleString()} 歩</b><span class="ed">${IC.pen}</span></li>`).join('')}</ul>`:'<div class="muted">まだ記録がありません。上の「ヘルスケアから取り込む」で自動入力できます。</div>'}</section>`;
+}
+
+/* ---- 歩数が目標未満の日の理由 ---- */
+let swTmp=null,swOther=null;
+function swPanel(day,mode){ // mode p:歩数画面ですぐ保存 / r:訂正シート（保存ボタンで保存）
+  const cur0=mode==='r'?swTmp:S.stepWhy[day],sel=cur0&&cur0.r,v=mode==='r'?(+($('#rv')||{}).value||S.steps[day]):S.steps[day];
+  const showO=sel==='other'||swOther===day;
+  return `<div class="sw">
+    <div class="sw-h">目標まで あと<b class="num">${Math.max(0,S.stepGoal-v).toLocaleString()}</b>歩。歩けなかった理由は？</div>
+    <div class="sw-c">${SW_KEYS.map(r=>`<button class="${sel===r||(r==='other'&&swOther===day&&!sel)?'on':''}" onclick="swPick('${day}','${r}','${mode}')">${SW_LBL[r]}</button>`).join('')}</div>
+    ${showO?`<div class="sw-o"><input class="field" id="swt" maxlength="60" placeholder="理由を入力（例：一日中会議）" value="${esc(cur0&&cur0.r==='other'?cur0.t:'')}">${mode==='p'?`<button class="btn sub" onclick="swSaveOther('${day}')">保存</button>`:''}</div>`:''}
+    ${sel&&mode==='p'?`<div class="sw-ok">${IC.check} 「${SW_LBL[sel]}${cur0.t?'：'+esc(cur0.t):''}」で記録しています（もう一度押すと取り消し）</div>`:''}
+  </div>`;
+}
+function swPick(day,r,mode){
+  if(mode==='r'){
+    if(r==='other'){const t=($('#swt')||{}).value||'';swTmp=swTmp&&swTmp.r==='other'?null:{r:'other',t:vStr(t,60)}}
+    else swTmp=swTmp&&swTmp.r===r?null:{r};
+    $('#swrec').innerHTML=swPanel(day,'r');return;
+  }
+  const c=S.stepWhy[day];
+  if(c&&c.r===r){delete S.stepWhy[day];swOther=null;save();render();toast('理由を取り消しました');return}
+  if(r==='other'){swOther=day;delete S.stepWhy[day];save();render();setTimeout(()=>{const e=$('#swt');if(e)e.focus()},50);return}
+  swOther=null;S.stepWhy[day]={r};save();render();toast(`理由「${SW_LBL[r]}」を記録しました`);
+}
+function swSaveOther(day){
+  const t=vStr(($('#swt')||{}).value||'',60).trim();if(!t){toast('理由を入力してください');return}
+  S.stepWhy[day]={r:'other',t};swOther=null;save();render();toast('理由を記録しました');
+}
+function swRecToggle(){ // 訂正シートで歩数を変えたとき
+  const v=+$('#rv').value,k=recEdit&&recEdit.k;if(!k)return;
+  const t=$('#swt');if(t&&swTmp&&swTmp.r==='other')swTmp.t=vStr(t.value,60);
+  $('#swrec').innerHTML=$('#rv').value!==''&&v<S.stepGoal?swPanel(k,'r'):'';
+}
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='swt'&&recEdit&&recEdit.type==='steps'&&swTmp&&swTmp.r==='other')swTmp.t=vStr(e.target.value,60)});
+function swStats(from,to){ // 期間中の目標未満の日と理由
+  const o={sick:0,rain:0,time:0,other:0,none:0,n:0,texts:[]};
+  for(const k of Object.keys(S.steps)){if(k<from||k>to||S.steps[k]>=S.stepGoal)continue;o.n++;const w=S.stepWhy[k];
+    if(w){o[w.r]++;if(w.r==='other'&&w.t)o.texts.push(w.t)}else o.none++}
+  return o;
+}
+function swSummary(){
+  const st=swStats(addDays(TODAY(),-29),TODAY());if(!st.n)return '';
+  const col={sick:'#E0605E',rain:'#3D7BEA',time:'#F2C14E',other:'#9B8CFF',none:'rgba(255,255,255,.18)'};
+  const seg=['sick','rain','time','other','none'].filter(r=>st[r]);
+  return `<section class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:14.5px">目標未満の理由</b><span class="muted" style="font-size:12px">直近30日・${st.n}日</span></div>
+    <div class="sw-bar">${seg.map(r=>`<i style="flex:${st[r]};background:${col[r]}"></i>`).join('')}</div>
+    <div class="sw-lg">${seg.map(r=>`<span><i style="background:${col[r]}"></i>${r==='none'?'理由なし':SW_LBL[r]} <b class="num">${st[r]}</b>日</span>`).join('')}</div>
+    ${st.texts.length?`<div class="muted" style="font-size:12px;margin-top:6px">その他：${[...new Set(st.texts)].slice(0,5).map(esc).join('、')}</div>`:''}
+  </section>`;
 }
 
 /* ---- iPhoneヘルスケア連動（ショートカット経由） ---- */
@@ -1163,7 +1232,7 @@ function hkCard(){
   const last=S.hkLast?`最終取り込み：${esc(S.hkLast)}`:'まだ取り込んでいません';
   return `<section class="card" style="--c:var(--l);margin-bottom:12px">
     <div style="display:flex;align-items:center;gap:10px"><div class="ic" style="width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--l) 18%,transparent);color:var(--l)">${IC.heart}</div>
-    <div><b>iPhoneヘルスケアと連動</b><div class="muted">歩数・体重・血圧をまとめて取り込みます<br>${last}</div></div></div>
+    <div><b>iPhoneヘルスケアと連動</b><div class="muted">${last}</div></div></div>
     <button class="btn" style="margin-top:14px" onclick="hkRun()">ヘルスケアから取り込む</button>
     <div class="grid2" style="margin-top:8px">
       <button class="btn sub" style="height:44px;font-size:14px" onclick="hkPaste()">コピーを貼り付け</button>
@@ -1171,14 +1240,10 @@ function hkCard(){
     </div>
   </section>`;
 }
-function hkMini(){
-  return `<div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn sub" style="height:44px;font-size:14px;flex:1;display:flex;align-items:center;justify-content:center;gap:6px" onclick="hkRun()">${IC.heart}ヘルスケアから取り込む</button>
-  <button class="btn sub" style="height:44px;font-size:14px;width:auto;padding:0 14px" onclick="hkPaste()">貼り付け</button></div>`;
-}
 function hkRun(){hkWaiting=true;location.href='shortcuts://run-shortcut?name='+encodeURIComponent(SC_NAME)}
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&hkWaiting){hkWaiting=false;
-    openSheet(`<h3>ヘルスケアから取り込みます</h3><div class="muted">ショートカットがコピーした歩数・体重・血圧を、アプリに貼り付けます。</div>
+    openSheet(`<h3>歩数を取り込みます</h3><div class="muted">ショートカットがコピーした歩数を、アプリに貼り付けます。</div>
     <button class="btn" style="margin-top:16px" onclick="hkPaste()">貼り付けて取り込む</button>
     <button class="btn sub" style="margin-top:8px" onclick="hkManual('')">手で貼り付ける</button>
     <button class="btn sub" style="margin-top:8px" onclick="closeSheet()">あとで</button>`);}
@@ -1187,79 +1252,39 @@ async function hkPaste(){
   let t='';
   try{if(navigator.clipboard&&navigator.clipboard.readText)t=await navigator.clipboard.readText()}catch(e){t=''}
   // 自動で読めなかった（iOSの制限など）・歩数の形でない場合は、手で貼り付ける画面へ
-  if(!/\d/.test(String(t||''))){hkManual(t?'コピーされていた内容に取り込めるデータが見つかりませんでした。':'');return}
+  if(!/\d/.test(String(t||''))){hkManual(t?'コピーされていた内容に歩数が見つかりませんでした。':'');return}
   closeSheet();if(!hkImport(t))hkManual('');
 }
 function hkManual(note){
-  openSheet(`<h3>ヘルスケアのデータを貼り付け</h3>
+  openSheet(`<h3>歩数を貼り付け</h3>
   <div class="muted">${note?esc(note)+'<br>':''}下の枠を<b>長押し</b>して「<b>ペースト</b>」を選び、「取り込む」を押してください。</div>
-  <textarea class="field" id="hkt" rows="6" style="margin-top:12px;font-family:var(--num);min-height:150px" placeholder="2026-10-30=6512&#10;体重 2026-10-30 07:10=72.4&#10;上 2026-10-30 07:15=128&#10;下 2026-10-30 07:15=82"></textarea>
-  <button class="btn" style="margin-top:12px" onclick="const v=$('#hkt').value;if(!v.trim()){toast('先に枠へ貼り付けてください');return}closeSheet();if(!hkImport(v))hkManual('貼り付けた内容に取り込めるデータが見つかりませんでした。')">取り込む</button>
-  <div class="tip"><div class="face">${IC.note}</div><div><b>「ペースト」が出ない・空のとき</b>ショートカットがデータをコピーできていません。iOSの更新後は、ヘルスケアへのアクセス許可が外れることがあります。「ショートカット」アプリで「${SC_NAME}」を一度手動で実行し、許可を求められたら「許可」してください。</div></div>
+  <textarea class="field" id="hkt" rows="6" style="margin-top:12px;font-family:var(--num);min-height:150px" placeholder="2026-10-30=6512&#10;2026-10-29=9024&#10;…"></textarea>
+  <button class="btn" style="margin-top:12px" onclick="const v=$('#hkt').value;if(!v.trim()){toast('先に枠へ貼り付けてください');return}closeSheet();if(!hkImport(v))hkManual('貼り付けた内容に歩数が見つかりませんでした。')">取り込む</button>
+  <div class="tip"><div class="face">${IC.note}</div><div><b>「ペースト」が出ない・空のとき</b>ショートカットが歩数をコピーできていません。iOSの更新後は、ヘルスケアへのアクセス許可が外れることがあります。「ショートカット」アプリで「${SC_NAME}」を一度手動で実行し、許可を求められたら「許可」してください。</div></div>
   <button class="btn sub" style="margin-top:12px" onclick="closeSheet()">閉じる</button>`);
-}
-/* 体重・血圧の行：「体重 2026-12-17 07:10=72.4」「上 2026-12-17 07:15=128」「下 2026-12-17 07:15=82」
-   （「上/収縮期/最高」「下/拡張期/最低」「体重/weight」のどれかが行の先頭付近にあれば体重・血圧として扱う） */
-function hkKind(l){
-  const h=l.replace(/[\d\-\/年月日時分:：.=＝\s]+.*$/,'').toLowerCase();   // 日付より前の見出し部分
-  if(/体重|weight|body ?mass|^w$/.test(h))return 'w';
-  if(/収縮|最高|上|systolic|sys|^s$/.test(h))return 's';
-  if(/拡張|最低|下|diastolic|dia|^d$/.test(h))return 'd';
-  return null;
-}
-function hkParseTyped(l,i){
-  const m=l.match(/(\d{4})[-\/年.](\d{1,2})[-\/月.](\d{1,2})日?(?:[\sT]*(午前|午後|AM|PM)?\s*(\d{1,2})[:時](\d{1,2})分?)?/i);
-  if(!m)return null;
-  let hh=m[5]!=null?+m[5]:null;const ap=(m[4]||'').toUpperCase();
-  if(hh!=null){if((ap==='午後'||ap==='PM')&&hh<12)hh+=12;if((ap==='午前'||ap==='AM')&&hh===12)hh=0}
-  const rest=l.slice(m.index+m[0].length);
-  const vm=(rest.match(/[=＝:：]\s*(\d[\d,]*(?:\.\d+)?)/)||rest.match(/(\d[\d,]*(?:\.\d+)?)/));
-  if(!vm)return null;
-  return {k:`${m[1]}-${pad(m[2])}-${pad(m[3])}`,h:hh,mi:m[6]!=null?+m[6]:0,v:parseFloat(vm[1].replace(/,/g,'')),i};
 }
 function hkImport(t){
   t=String(t||'').trim();if(!t){toast('貼り付ける内容がありません');return 0}
-  const all=t.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  // ---- 体重・血圧 ----
-  const W=[],SY=[],DI=[],lines=[];
-  all.forEach((l,i)=>{const k=hkKind(l);if(!k){lines.push(l);return}
-    const r=hkParseTyped(l,i);if(!r||!(r.k<=TODAY()))return;(k==='w'?W:k==='s'?SY:DI).push(r)});
-  const tkey=r=>r.k+' '+(r.h==null?'99':pad(r.h))+':'+pad(r.mi);
-  // 体重：日ごとに一番早い時刻の記録（朝の体重）
-  const wDay={};W.forEach(r=>{if(!(r.v>20&&r.v<300))return;const o=wDay[r.k];if(!o||tkey(r)<tkey(o))wDay[r.k]=r});
-  let nw=0;Object.entries(wDay).forEach(([k,r])=>{const v=r1(r.v);if(S.weights[k]!==v){S.weights[k]=v;nw++}});
-  // 血圧：上と下を同じ日時で組にする（日時が無い・合わないときは並び順で組にする）
-  const pairs=[],used=new Set();
-  SY.forEach((a,j)=>{let b=DI.find((x,q)=>!used.has(q)&&x.k===a.k&&x.h===a.h&&x.mi===a.mi&&a.h!=null);
-    if(!b){const q=DI.findIndex((x,q)=>!used.has(q)&&x.k===a.k);if(q>=0)b=DI[q]}
-    if(b){used.add(DI.indexOf(b));pairs.push({k:a.k,h:a.h,mi:a.mi,s:Math.round(a.v),d:Math.round(b.v)})}});
-  const slot={};pairs.forEach(p=>{if(!(p.s>=60&&p.s<=260&&p.d>=30&&p.d<=180&&p.s>p.d))return;
-    const sl=(p.h!=null&&p.h>=12)?'pm':'am',key=p.k+'|'+sl,o=slot[key];if(!o||tkey(p)>=tkey(o))slot[key]=p});
-  let nb=0;Object.entries(slot).forEach(([key,p])=>{const [k,sl]=key.split('|');const cur0=(S.bp[k]||{})[sl];
-    if(cur0&&cur0.s===p.s&&cur0.d===p.d)return;
-    (S.bp[k]=S.bp[k]||{})[sl]=cur0&&cur0.p?{s:p.s,d:p.d,p:cur0.p}:{s:p.s,d:p.d};nb++});
-  // ---- 歩数（これまでどおり） ----
+  const lines=t.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const re=/^(\d{4})[-\/年.](\d{1,2})[-\/月.](\d{1,2})日?\s*[=:：]\s*(\d[\d,]*(?:\.\d+)?)/;
   const num=x=>Math.round(parseFloat(String(x).replace(/,/g,'')));
+  // 各行の歩数（日付の有無にかかわらず取り出す）
   const unit=/\s*(歩|count|counts|steps?|カウント)\s*$/i;
   const rows=lines.map(l=>{const m=l.match(re);if(m)return {k:`${m[1]}-${pad(m[2])}-${pad(m[3])}`,v:num(m[4])};
+    // 「6512 歩」「6,512 count」「=6512」など、数字だけの行（単位つきも可）
     const x=l.replace(/^.*[=＝]/,'').replace(unit,'').replace(/[\s,]/g,'');return /^\d+(\.\d+)?$/.test(x)?{k:null,v:num(x)}:null}).filter(Boolean);
+  if(!rows.length){toast('歩数のデータが見つかりませんでした');return 0}
+  // 日付がすべて付いていて重複もなければ日付どおり。それ以外は「1行目=今日、2行目=昨日…」の順番で割り当てる
   const ks=rows.map(r=>r.k),trust=ks.every(Boolean)&&new Set(ks).size===ks.length&&ks.every(k=>k<=TODAY());
   let n=0,zero=[];
   rows.forEach((r,i)=>{if(!(r.v>=0&&r.v<200000))return;const k=trust?r.k:addDays(TODAY(),-i);
     if(r.v===0){zero.push(k);return}   // 0歩は「記録なし」とみなし、今の値を上書きしない
     S.steps[k]=r.v;n++});
-  const found=rows.length+Object.keys(wDay).length+Object.keys(slot).length;
-  if(!n&&!nw&&!nb){
-    if(found){const d=new Date();S.hkLast=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}（変更なし）`;save();render();
-      toast(zero.length&&!Object.keys(wDay).length&&!Object.keys(slot).length?'歩数が0歩のデータしかありませんでした':'新しいデータはありませんでした（すでに取り込み済みです）');if(zero.length)hkZeroWarn(zero);return 1}
-    toast(W.length||SY.length||DI.length?'体重・血圧の値が正しく読み取れませんでした':'取り込めるデータが見つかりませんでした');return 0}
-  const parts=[];if(n)parts.push(`歩数${n}日`);if(nw)parts.push(`体重${nw}日`);if(nb)parts.push(`血圧${nb}回`);
-  const d=new Date();S.hkLast=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}（${parts.join('・')}）`;
-  save();if(tab!=='weight'||!['steps','weight','bp'].includes(bodyMode))bodyMode=n?'steps':nw?'weight':'bp';tab='weight';render();
-  toast(`ヘルスケアから ${parts.join('・')} を取り込みました`);
+  if(!n){toast(zero.length?'歩数が0歩のデータしかありませんでした':'歩数のデータが見つかりませんでした');if(zero.length)hkZeroWarn(zero);return 0}
+  const d=new Date();S.hkLast=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}（${n}日分）`;
+  save();bodyMode='steps';tab='weight';render();toast(`ヘルスケアから${n}日分の歩数を取り込みました`);
   if(zero.includes(TODAY()))hkZeroWarn([TODAY()]);   // 過去の0歩（機種変更前など）は知らせない
-  return n+nw+nb;
+  return n;
 }
 function hkZeroWarn(zero){
   openSheet(`<h3>0歩の日がありました</h3>
@@ -1269,33 +1294,20 @@ function hkZeroWarn(zero){
 }
 function hkHelp(){
   const st=(n,t)=>`<li style="display:flex;gap:10px;margin-top:10px"><span class="num" style="flex:none;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,var(--l) 20%,transparent);color:var(--l);display:grid;place-items:center;font-size:13px">${n}</span><div>${t}</div></li>`;
-  const q=`<div style="margin-top:6px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.06);font-size:13px;line-height:1.6;user-select:text;-webkit-user-select:text">${esc(HK_DESC)}</div>`;
   openSheet(`<h3>ショートカットの作り方（初回だけ）</h3>
-  <div class="muted">iPhoneの「ショートカット」アプリで、歩数・体重・血圧を読み取る仕組みを1つ作ります（iOS 27向け）。</div>
+  <div class="muted">iPhoneの「ショートカット」アプリで、歩数を読み取る仕組みを1つ作ります。</div>
   <ol style="list-style:none;padding:0;margin:8px 0 0;font-size:14px">
-  ${st(1,'「ショートカット」アプリで「＋」を押します。文章で説明する画面が出たら、下の文を<b>そのまま</b>貼り付けます。'+q+'<button class="btn sub" style="height:40px;font-size:13px;margin-top:6px" onclick="hkCopyDesc()">この文をコピー</button>')}
-  ${st(2,'できあがったら名前が <b>からだノート歩数</b> になっているか確認します（一文字でも違うと動きません）。すでに同じ名前のものがある場合は、古い方を削除してから作ってください。')}
-  ${st(3,'再生ボタンで一度だけ実行し、ヘルスケアへのアクセスを<b>許可</b>します（歩数・体重・血圧のすべて）。')}
-  ${st(4,'このアプリで「ヘルスケアから取り込む」を試し、歩数・体重・血圧が入れば完成です。')}
+  ${st(1,'「ショートカット」アプリを開き、右上の「＋」で新規作成。名前を <b>からだノート歩数</b> にします（一文字でも違うと動きません）。')}
+  ${st(2,'アクション <b>「ヘルスケアサンプルを検索」</b> を追加。<br>・種類：<b>歩数</b><br>・開始日：<b>過去 7 日間</b><br>・グループ分け：<b>日</b><br>・単位：<b>歩</b>')}
+  ${st(3,'<b>「各項目を繰り返す」</b> を追加し、その中に次の2つを入れます。<br>① <b>「日付を書式設定」</b>：日付に「繰り返し項目」→「開始日」を選び、日付フォーマットを<b>カスタム</b>、書式を <b>yyyy-MM-dd</b> に。<br>② <b>「テキスト」</b>：「書式設定された日付」＝「繰り返し項目」の<b>値</b> と並べます（間は半角の <b>=</b>）。')}
+  ${st(4,'繰り返しの後に <b>「テキストを結合」</b> を追加し、区切り文字を <b>改行</b> にします。')}
+  ${st(5,'最後に <b>「クリップボードにコピー」</b> を追加して完成です。')}
+  ${st(6,'一度だけショートカットを手動で実行し、ヘルスケアへのアクセスを<b>許可</b>してください。')}
   </ol>
-  <details style="margin-top:12px;font-size:13.5px"><summary style="cursor:pointer;color:var(--l)">文章で作れないとき（手で作る方法）</summary>
-  <ol style="padding-left:18px;margin:8px 0 0;line-height:1.7">
-  <li>「ヘルスケアサンプルを検索」：種類 <b>歩数</b>、<b>ソースが（このiPhoneの名前）</b>、開始日 過去7日間、グループ分け <b>日</b>、単位 歩。→「各項目を繰り返す」の中で、開始日を書式 <b>yyyy-MM-dd</b> にして、テキスト「<b>日付=値</b>」。→ 結果を変数「まとめ」に追加。</li>
-  <li>「ヘルスケアサンプルを検索」：種類 <b>体重</b>、過去7日間、単位 kg（グループ分けなし）。→ 繰り返しの中で、開始日を書式 <b>yyyy-MM-dd HH:mm</b> にして、テキスト「<b>体重 日時=値</b>」。→「まとめ」に追加。</li>
-  <li>同じように、種類 <b>収縮期血圧</b>（最高）でテキスト「<b>上 日時=値</b>」、種類 <b>拡張期血圧</b>（最低）でテキスト「<b>下 日時=値</b>」。→「まとめ」に追加。</li>
-  <li>最後に「テキストを結合」（まとめ、区切り文字 <b>改行</b>）→「クリップボードにコピー」。</li>
-  </ol></details>
-  <div class="tip"><div class="face">${IC.note}</div><div><b>使い方</b>「ヘルスケアから取り込む」を押す → ショートカットが動く → 左上の「◀」でアプリに戻る → 「貼り付けて取り込む」→「ペースト」をタップ。過去7日分がまとめて更新されます。<br>血圧は、<b>正午より前に測ったものは「朝」、正午以降は「夜」</b>に入ります。体重は1日に何度も量ったときは<b>いちばん早い時刻（朝）</b>のもの、血圧は朝・夜それぞれ遅い時刻のものが入ります。</div></div>
-  <div class="warnbox" style="background:rgba(122,167,255,.12);color:#AFC8FF">Apple Watchも使っている場合、歩数が2重に数えられることがあります。ヘルスケアアプリの数字と違うときは、歩数の検索条件に「ソース」が「（iPhoneの名前）」を追加してください。</div>
+  <div class="tip"><div class="face">${IC.note}</div><div><b>使い方</b>このアプリの「ヘルスケアから取り込む」を押す → ショートカットが動く → 左上の「◀」でアプリに戻る → 「貼り付けて取り込む」→ iPhoneの「ペースト」をタップ。過去7日分がまとめて更新されます。</div></div>
+  <div class="warnbox" style="background:rgba(122,167,255,.12);color:#AFC8FF">Apple Watchも使っている場合、歩数が2重に数えられることがあります。ヘルスケアアプリの数字と違うときは、手順2の検索条件に「ソース」が「（iPhoneの名前）」を追加してください。</div>
   <button class="btn sub" style="margin-top:14px" onclick="closeSheet()">閉じる</button>`);
 }
-const HK_DESC='ヘルスケアから過去7日分のデータを読み取り、次の形式のテキストを改行区切りで1つにまとめて、クリップボードにコピーする。名前は「からだノート歩数」。'
- +'①歩数：ソースがこのiPhoneのものだけに絞り、日ごとの合計を「yyyy-MM-dd=歩数」（例 2026-12-17=6512）。Apple Watchの歩数は含めない。'
- +'②体重：記録ごとに「体重 yyyy-MM-dd HH:mm=kgの数値」（例 体重 2026-12-17 07:10=72.4）。'
- +'③収縮期血圧：記録ごとに「上 yyyy-MM-dd HH:mm=数値」。'
- +'④拡張期血圧：記録ごとに「下 yyyy-MM-dd HH:mm=数値」。'
- +'日時は記録の開始日を使い、24時間表記にする。';
-async function hkCopyDesc(){try{await navigator.clipboard.writeText(HK_DESC);toast('コピーしました')}catch(e){toast('長押しで選んでコピーしてください')}}
 function hkFromURL(){
   try{const u=new URL(location.href),v=u.searchParams.get('steps');if(v==null)return;
     history.replaceState(null,'',u.pathname);if(v.length>2000)return;if(confirm('リンクから歩数のデータを取り込みますか？\n（ショートカットから開いた場合は「OK」）'))hkImport(v);}catch(e){}
@@ -1341,7 +1353,7 @@ function viewBP(){
     else cmp='平日と休日で、朝の血圧に大きな差はありません。';}
   const high=(am&&(am.s>=135||am.d>=85))||(pm&&(pm.s>=135||pm.d>=85));
   const fmt=r=>r?`${r.s}/${r.d}`:'—';
-  return `${hkMini()}<section class="card">${dateInput()}
+  return `<section class="card">${dateInput()}
     <div class="seg" style="margin-top:10px">${[['am',IC.sunrise+'朝'],['pm',IC.moon+'夜']].map(([k,l])=>`<button class="${bpSlot===k?'on':''}" onclick="bpSlot='${k}';render()">${l}</button>`).join('')}</div>
     <div class="bpin">
       <label>最高（上）<input id="bs" type="number" inputmode="numeric" value="${rec.s??''}" placeholder="120"></label>
@@ -1408,7 +1420,7 @@ function viewWeight(){
     md.setDate(Math.min(ld.getDate(),new Date(md.getFullYear(),md.getMonth()+1,0).getDate()));
     const mk=ymd(md),prev=ks.filter(k=>k<=mk);if(prev.length){mref=prev[prev.length-1];mdiff=latest-S.weights[mref]}}
   const dcls=v=>v>0?'up':v<0?'down':'',dtxt=v=>v!=null?(v>0?'+':'')+v.toFixed(1):'—';
-  return `${hkMini()}<section class="card">
+  return `<section class="card">
     ${dateInput()}
     <div class="winput">
       <button onclick="wVal=r1(wVal-0.1);$('#wv').value=wVal.toFixed(1)" aria-label="0.1kg減らす">−</button>
@@ -2044,7 +2056,7 @@ function advSummary(from,to){
       脂質が多い食べ物:M.rank.f.slice(0,3).map(a=>`${a.name}（計${r(a.v)}g）`),
       日別kcal:Object.fromEntries(s.days.map((d,i)=>[d.slice(5),M.daily[i]?Math.round(M.daily[i].kcal):null]))
     }:'記録なし',
-    歩数:T.n?{記録した日数:T.n,目標歩数:T.goal,'1日平均':Math.round(T.avg),目標達成日数:T.hit,最多:T.max,最少:T.min}:'記録なし',
+    歩数:T.n?{記録した日数:T.n,目標歩数:T.goal,'1日平均':Math.round(T.avg),目標達成日数:T.hit,最多:T.max,最少:T.min,目標未満の理由:(()=>{const w=swStats(from,to);return {目標未満の日数:w.n,体調不良:w.sick,雨:w.rain,時間不足:w.time,その他:w.other,理由なし:w.none,その他の内容:[...new Set(w.texts)].slice(0,8)}})()}:'記録なし',
     血圧:B.reads.length?{測定回数:B.reads.length,朝の平均:B.am?`${Math.round(B.am.s)}/${Math.round(B.am.d)}`:null,夜の平均:B.pm?`${Math.round(B.pm.s)}/${Math.round(B.pm.d)}`:null,
       最高:`${B.maxS.s}/${B.maxS.d}`,基準135_85以上の回数:B.over,脈拍平均:B.pulse?Math.round(B.pulse):null}:'記録なし',
     体重:W.keys.length?{最初:`${W.firstD} ${W.first}kg`,最新:`${W.lastD} ${W.last}kg`,増減kg:r(W.diff),週あたりkg:W.pace!=null?Math.round(W.pace*100)/100:null,
@@ -2664,7 +2676,7 @@ function viewSettings(){
     <button class="btn sub" style="margin-top:10px" onclick="rcCheck(true)">消えた記録を探して元に戻す</button>
     <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();['-rescue','-snap','-snapday','-rescue-used','-before-restore','-snap-used'].forEach(k=>{try{localStorage.removeItem(KEY+k)}catch(e){}});FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.23　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.22　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
@@ -2707,6 +2719,7 @@ function rcSource(manual){ // 控えのうち、今のデータにない日が�
 function rcMerge(b){
   const n=b,c=S,D=def();
   for(const [m] of RC_MAPS)n[m]=Object.assign({},b[m],c[m]); // 同じ日は今のデータを優先
+  n.stepWhy=Object.assign({},b.stepWhy,c.stepWhy);
   n.goals=Object.assign({},b.goals,c.goals);n.seen=Object.assign({},b.seen,c.seen);
   const ids=new Set((c.checkups||[]).map(x=>x.id));n.checkups=[...(c.checkups||[]),...(b.checkups||[]).filter(x=>!ids.has(x.id))];
   if(c.profile.sex||c.profile.age||c.profile.height)n.profile=c.profile;
