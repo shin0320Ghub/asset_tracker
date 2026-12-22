@@ -196,6 +196,12 @@ svg.i{width:22px;height:22px;flex:none}
 .sw-bar{display:flex;height:12px;border-radius:999px;overflow:hidden;gap:2px;margin-top:10px}.sw-bar i{display:block}
 .sw-lg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12.5px;color:var(--sub)}
 .sw-lg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}.sw-lg b{color:var(--ink)}
+.hk-tb{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.hk-tb th{font-size:11px;color:var(--sub);font-weight:600;text-align:right;padding:4px 6px}.hk-tb th:nth-child(2){text-align:left}
+.hk-tb td{padding:7px 6px;border-top:1px solid rgba(255,255,255,.06);text-align:right}.hk-tb td:nth-child(2){text-align:left}.hk-tb td:first-child{width:28px;text-align:center}
+.hk-tb td small{display:block;font-size:10.5px;font-weight:700}.hk-tb tr.fl{background:rgba(242,193,78,.06)}
+.hk-tb input[type=checkbox]{width:20px;height:20px;accent-color:var(--leaf)}
+.hk-fix{display:block;margin:12px auto 0;font-size:12.5px;color:var(--l);text-decoration:underline;background:none;border:0}
 .low-tag.old{background:rgba(255,255,255,.06);color:var(--sub)}
 .lbl-card{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,#16212F,#121B26)}
 .lbl-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--sub)}
@@ -1238,6 +1244,8 @@ function hkCard(){
       <button class="btn sub" style="height:44px;font-size:14px" onclick="hkPaste()">コピーを貼り付け</button>
       <button class="btn sub" style="height:44px;font-size:14px" onclick="hkHelp()">初回の設定方法</button>
     </div>
+    ${(()=>{const u=hkUndoInfo();return u?`<button class="btn sub" style="height:44px;font-size:14px;margin-top:8px" onclick="hkUndo()">直前の取り込みを元に戻す（${esc(vStr(u.at,30))}）</button>`:''})()}
+    <button class="lnk hk-fix" onclick="hkFix()">歩数がおかしい日を、控えと比べて直す</button>
   </section>`;
 }
 function hkRun(){hkWaiting=true;location.href='shortcuts://run-shortcut?name='+encodeURIComponent(SC_NAME)}
@@ -1263,28 +1271,79 @@ function hkManual(note){
   <div class="tip"><div class="face">${IC.note}</div><div><b>「ペースト」が出ない・空のとき</b>ショートカットが歩数をコピーできていません。iOSの更新後は、ヘルスケアへのアクセス許可が外れることがあります。「ショートカット」アプリで「${SC_NAME}」を一度手動で実行し、許可を求められたら「許可」してください。</div></div>
   <button class="btn sub" style="margin-top:12px" onclick="closeSheet()">閉じる</button>`);
 }
-function hkImport(t){
-  t=String(t||'').trim();if(!t){toast('貼り付ける内容がありません');return 0}
+function hkParse(t){
+  t=String(t||'').trim();if(!t)return null;
   const lines=t.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   const re=/^(\d{4})[-\/年.](\d{1,2})[-\/月.](\d{1,2})日?\s*[=:：]\s*(\d[\d,]*(?:\.\d+)?)/;
   const num=x=>Math.round(parseFloat(String(x).replace(/,/g,'')));
-  // 各行の歩数（日付の有無にかかわらず取り出す）
   const unit=/\s*(歩|count|counts|steps?|カウント)\s*$/i;
   const rows=lines.map(l=>{const m=l.match(re);if(m)return {k:`${m[1]}-${pad(m[2])}-${pad(m[3])}`,v:num(m[4])};
-    // 「6512 歩」「6,512 count」「=6512」など、数字だけの行（単位つきも可）
     const x=l.replace(/^.*[=＝]/,'').replace(unit,'').replace(/[\s,]/g,'');return /^\d+(\.\d+)?$/.test(x)?{k:null,v:num(x)}:null}).filter(Boolean);
-  if(!rows.length){toast('歩数のデータが見つかりませんでした');return 0}
+  if(!rows.length)return null;
   // 日付がすべて付いていて重複もなければ日付どおり。それ以外は「1行目=今日、2行目=昨日…」の順番で割り当てる
   const ks=rows.map(r=>r.k),trust=ks.every(Boolean)&&new Set(ks).size===ks.length&&ks.every(k=>k<=TODAY());
-  let n=0,zero=[];
-  rows.forEach((r,i)=>{if(!(r.v>=0&&r.v<200000))return;const k=trust?r.k:addDays(TODAY(),-i);
-    if(r.v===0){zero.push(k);return}   // 0歩は「記録なし」とみなし、今の値を上書きしない
-    S.steps[k]=r.v;n++});
-  if(!n){toast(zero.length?'歩数が0歩のデータしかありませんでした':'歩数のデータが見つかりませんでした');if(zero.length)hkZeroWarn(zero);return 0}
-  const d=new Date();S.hkLast=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}（${n}日分）`;
-  save();bodyMode='steps';tab='weight';render();toast(`ヘルスケアから${n}日分の歩数を取り込みました`);
-  if(zero.includes(TODAY()))hkZeroWarn([TODAY()]);   // 過去の0歩（機種変更前など）は知らせない
-  return n;
+  const out=[];rows.forEach((r,i)=>{if(!(r.v>=0&&r.v<200000))return;out.push({k:trust?r.k:addDays(TODAY(),-i),v:r.v})});
+  return {rows:out,trust,n:rows.length};
+}
+// 取り込む前に、日付ごとの「今の記録」と「取り込む値」を見比べてもらう
+function hkImport(t){
+  const P=hkParse(t);if(!P||!P.rows.length){toast(String(t||'').trim()?'歩数のデータが見つかりませんでした':'貼り付ける内容がありません');return 0}
+  const rows=P.rows.map(r=>{const c=S.steps[r.k];let f='';
+    if(r.v===0)f='zero';else if(c!=null&&c>=1000&&r.v>=c*1.8)f='double';else if(r.v<300&&r.k!==TODAY())f='tiny';
+    return {...r,c,f,on:!f}});
+  const nT=rows.filter(r=>r.f==='tiny').length,nD=rows.filter(r=>r.f==='double').length;
+  window._hk={rows};
+  const lab={zero:['0歩：取り込みません','var(--dim)'],double:['今の約'+'2倍','var(--warn)'],tiny:['少なすぎ','var(--warn)']};
+  openSheet(`<h3>取り込む歩数の確認</h3>
+  <div class="muted">ヘルスケアから読み取った歩数です。チェックの入った日だけ記録します。</div>
+  ${nT>=2||(!P.trust&&P.n>10)?`<div class="warnbox" style="margin-top:10px"><b>100歩前後の小さい値が並んでいます</b><br>ショートカットの「ヘルスケアサンプルを検索」で、<b>グループ分けが「日」</b>になっていない可能性があります。この場合、1日分の歩数が細切れのまま読み取られ、日付がずれて記録されます。気になる日はチェックを外したまま、ショートカットを直してから取り込み直してください。</div>`:''}
+  ${nD>=1?`<div class="warnbox" style="margin-top:10px;background:rgba(122,167,255,.12);color:#AFC8FF"><b>今の記録の約2倍の日があります</b><br>iPhoneとApple Watchの歩数が<b>2重に数えられている</b>可能性があります。ヘルスケアアプリに出ている歩数と比べてください。違う場合は、ショートカットの検索条件に「ソース」を1つだけ指定してください。</div>`:''}
+  <table class="hk-tb"><thead><tr><th></th><th>日付</th><th>今の記録</th><th>取り込む値</th></tr></thead><tbody>
+  ${rows.map((r,i)=>`<tr class="${r.f?'fl':''}"><td><input type="checkbox" ${r.on?'checked':''} ${r.f==='zero'?'disabled':''} onchange="_hk.rows[${i}].on=this.checked"></td><td>${fmtDate(r.k).replace(/^\d+年/,'')}</td><td class="num">${r.c!=null?r.c.toLocaleString():'—'}</td><td class="num"><b>${r.v.toLocaleString()}</b>${r.f?`<small style="color:${lab[r.f][1]}">${lab[r.f][0]}</small>`:''}</td></tr>`).join('')}
+  </tbody></table>
+  <div class="muted" style="font-size:12px;margin-top:8px">気になる印の付いた日は、最初からチェックを外しています。取り込んだあとでも「直前の取り込みを元に戻す」で戻せます。</div>
+  <button class="btn" style="margin-top:14px" onclick="hkApply()">チェックした日を取り込む</button>
+  <button class="btn sub" style="margin-top:8px" onclick="window._hk=null;closeSheet()">取り込まない</button>`);
+  return rows.length;
+}
+function hkApply(){
+  const H=window._hk;if(!H)return;const use=H.rows.filter(r=>r.on&&r.v>0);
+  if(!use.length){toast('取り込む日が選ばれていません');return}
+  const prev={};use.forEach(r=>prev[r.k]=S.steps[r.k]??null);
+  const d=new Date(),at=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  try{localStorage.setItem(KEY+'-hkundo',JSON.stringify({at,prev}))}catch(e){}
+  use.forEach(r=>S.steps[r.k]=r.v);
+  S.hkLast=`${at}（${use.length}日分）`;window._hk=null;
+  save();closeSheet();bodyMode='steps';tab='weight';render();toast(`ヘルスケアから${use.length}日分の歩数を取り込みました`);
+  if(H.rows.some(r=>r.f==='zero'&&r.k===TODAY()))hkZeroWarn([TODAY()]);
+}
+function hkUndoInfo(){try{const u=JSON.parse(localStorage.getItem(KEY+'-hkundo')||'null');if(isObj(u)&&isObj(u.prev))return u}catch(e){}return null}
+function hkUndo(){
+  const u=hkUndoInfo();if(!u)return;const ks=Object.keys(u.prev).filter(k=>RE_DAY.test(k));
+  if(!confirm(`${vStr(u.at,30)}の取り込み（${ks.length}日分）を元に戻します。よろしいですか？`))return;
+  ks.forEach(k=>{const v=u.prev[k];if(v==null)delete S.steps[k];else{const x=vNum(v,0,200000);if(x!=null)S.steps[k]=Math.round(x)}});
+  localStorage.removeItem(KEY+'-hkundo');save();render();toast('取り込む前の歩数に戻しました');
+}
+// 自動の控え（前日までのデータ）と見比べて、日ごとに歩数を戻す
+function hkFix(){
+  let sn=null;try{sn=sanitizeState(JSON.parse(localStorage.getItem(KEY+'-snap')||'null')||{})}catch(e){}
+  const ks=sn?Object.keys(sn.steps).filter(k=>sn.steps[k]!==S.steps[k]).sort().reverse().slice(0,40):[];
+  if(!ks.length){openSheet(`<h3>控えと比べて歩数を戻す</h3><div class="muted">自動の控え（前日までのデータ）と今の歩数に、違いはありませんでした。</div><button class="btn sub" style="margin-top:14px" onclick="closeSheet()">閉じる</button>`);return}
+  window._hf={sn,ks};
+  openSheet(`<h3>控えと比べて歩数を戻す</h3>
+  <div class="muted">アプリが自動で残している控え（前日までのデータ）と、今の歩数が違う日です。控えの値に戻したい日にチェックを入れてください。</div>
+  <table class="hk-tb"><thead><tr><th></th><th>日付</th><th>今の記録</th><th>控えの値</th></tr></thead><tbody>
+  ${ks.map((k,i)=>{const c=S.steps[k],b=sn.steps[k];return `<tr><td><input type="checkbox" id="hf${i}" ${c!=null&&c<300&&b>=300?'checked':''}></td><td>${fmtDate(k).replace(/^\d+年/,'')}</td><td class="num">${c!=null?c.toLocaleString():'—'}</td><td class="num"><b>${b.toLocaleString()}</b></td></tr>`}).join('')}
+  </tbody></table>
+  <div class="muted" style="font-size:12px;margin-top:8px">今の記録が300歩未満で、控えのほうが多い日に最初からチェックを入れています。</div>
+  <button class="btn" style="margin-top:14px" onclick="hkFixDo()">チェックした日を控えの値に戻す</button>
+  <button class="btn sub" style="margin-top:8px" onclick="closeSheet()">やめる</button>`);
+}
+function hkFixDo(){
+  const F=window._hf;if(!F)return;let n=0;
+  F.ks.forEach((k,i)=>{const e=$('#hf'+i);if(e&&e.checked){S.steps[k]=F.sn.steps[k];n++}});
+  if(!n){toast('戻す日が選ばれていません');return}
+  save();closeSheet();render();toast(`${n}日分の歩数を控えの値に戻しました`);
 }
 function hkZeroWarn(zero){
   openSheet(`<h3>0歩の日がありました</h3>
@@ -2674,9 +2733,9 @@ function viewSettings(){
     <div class="grid2"><button class="btn sub" onclick="exportData()">バックアップを保存</button>
     <label class="btn sub" style="position:relative">バックアップから復元<input type="file" accept="application/json,.json" onchange="importData(this)" style="position:absolute;inset:0;opacity:0"></label></div>
     <button class="btn sub" style="margin-top:10px" onclick="rcCheck(true)">消えた記録を探して元に戻す</button>
-    <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();['-rescue','-snap','-snapday','-rescue-used','-before-restore','-snap-used'].forEach(k=>{try{localStorage.removeItem(KEY+k)}catch(e){}});FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
+    <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();['-rescue','-snap','-snapday','-rescue-used','-before-restore','-snap-used','-hkundo'].forEach(k=>{try{localStorage.removeItem(KEY+k)}catch(e){}});FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.22　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.23　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
