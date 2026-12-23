@@ -202,6 +202,8 @@ svg.i{width:22px;height:22px;flex:none}
 .hk-tb td small{display:block;font-size:10.5px;font-weight:700}.hk-tb tr.fl{background:rgba(242,193,78,.06)}
 .hk-tb input[type=checkbox]{width:20px;height:20px;accent-color:var(--leaf)}
 .hk-fix{display:block;margin:12px auto 0;font-size:12.5px;color:var(--l);text-decoration:underline;background:none;border:0}
+.e-mul{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.e-mul button{height:36px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--ink);font-size:13px;font-weight:600}
 .low-tag.old{background:rgba(255,255,255,.06);color:var(--sub)}
 .lbl-card{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,#16212F,#121B26)}
 .lbl-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--sub)}
@@ -1054,7 +1056,8 @@ function onText(){const t=$('#aitext').value.trim();if(!t){toast('食べたも�
 let edit=null;
 function openEdit(id){
   const it=(S.meals[cur]||[]).find(i=>i.id===id);if(!it)return;
-  edit={id,from:cur,meal:it.meal,g:it.grams||0};
+  edit={id,from:cur,meal:it.meal,base:{g:it.grams||0,k:it.kcal||0,p:it.p||0,f:it.f||0,c:it.c||0},orig:null};edit.orig={...edit.base};
+  const ref=(it.kcal||it.p||it.f||it.c)?null:eFindRef(it);
   const nf=(id,lab,v,step)=>`<label class="f">${lab}<input class="field" id="${id}" type="number" inputmode="decimal" step="${step}" value="${v}"></label>`;
   openSheet(`<h3>記録を訂正</h3><div class="muted">日付・区分・内容を直して「保存」を押してください</div>
   <label class="f">日付<input class="field" id="ed" type="date" max="${TODAY()}" value="${cur}"></label>
@@ -1062,19 +1065,35 @@ function openEdit(id){
   <label class="f">食品名<input class="field" id="en" value="${esc(it.name)}"></label>
   <label class="f">量（g）</label>
   <div class="stepper" style="margin-top:4px"><button onclick="eStep(-10)" aria-label="10g減らす">−</button><input id="eg" type="number" inputmode="decimal" value="${it.grams||''}" placeholder="—" oninput="eGrams(+this.value||0)"><span class="muted">g</span><button onclick="eStep(10)" aria-label="10g増やす">＋</button></div>
-  <div class="muted" style="text-align:center;margin-top:-6px">量を変えると、カロリーとPFCも自動で計算し直します</div>
+  <div class="e-mul">${[[0.5,'半分'],[1.5,'1.5倍'],[2,'2倍']].map(([m,l])=>`<button onclick="eMul(${m})">${l}</button>`).join('')}<button onclick="eReset()">元に戻す</button></div>
+  <div class="muted" style="text-align:center;margin-top:6px">量を変えると、カロリーとPFCも自動で計算し直します</div>
+  ${ref?`<div class="warnbox" style="margin-top:10px;background:rgba(122,167,255,.12);color:#AFC8FF">カロリーとPFCが0になっています。<b>${fmtDate(ref.d)}の「${esc(ref.it.name)}」</b>（${ref.it.grams}gで${Math.round(ref.it.kcal)}kcal）をもとに、今の量で計算し直せます。<button class="btn sub" style="margin-top:8px;height:42px;font-size:14px" onclick="eUseRef('${ref.d}','${ref.it.id}')">この記録をもとに計算し直す</button></div>`:''}
   <div class="grid2">${nf('ek','カロリー（kcal）',Math.round(it.kcal),1)}${nf('ep','たんぱく質 P（g）',r1(it.p),0.1)}</div>
   <div class="grid2">${nf('ef','脂質 F（g）',r1(it.f),0.1)}${nf('ec2','炭水化物 C（g）',r1(it.c),0.1)}</div>
   <button class="btn" style="margin-top:18px" onclick="saveEdit()">訂正を保存</button>
   <button class="btn warn" style="margin-top:8px" onclick="delItem()">この記録を削除</button>`);
 }
 function eStep(d){const g=Math.max(0,(+$('#eg').value||0)+d);$('#eg').value=g;eGrams(g)}
-function eGrams(g){
-  if(edit.g>0&&g>0){const k=g/edit.g;
-    $('#ek').value=Math.round((+$('#ek').value||0)*k);
-    ['ep','ef','ec2'].forEach(id=>$('#'+id).value=r1((+$('#'+id).value||0)*k));}
-  if(g>0)edit.g=g;
+// 量を変えたら、開いたとき（または手で直したとき）の値を基準に比例計算する。入力途中の値で計算を重ねない
+function eShow(k){const b=edit.base;$('#ek').value=Math.round(b.k*k);$('#ep').value=r1(b.p*k);$('#ef').value=r1(b.f*k);$('#ec2').value=r1(b.c*k)}
+function eGrams(g){const b=edit.base;if(b.g>0&&g>0)eShow(g/b.g)}
+function eMul(m){const b=edit.base,g=+$('#eg').value||0;
+  if(b.g>0&&g>0){const ng=Math.round(g*m);$('#eg').value=ng;eShow(ng/b.g)}
+  else{edit.base={g:0,k:(+$('#ek').value||0)*m,p:(+$('#ep').value||0)*m,f:(+$('#ef').value||0)*m,c:(+$('#ec2').value||0)*m};eShow(1)}}
+function eReset(){edit.base={...edit.orig};$('#eg').value=edit.orig.g||'';eShow(1)}
+function eManual(){ // カロリーやPFCを手で直したら、それを今の量での基準にする
+  const g=+$('#eg').value||0;edit.base={g:g>0?g:edit.base.g,k:+$('#ek').value||0,p:+$('#ep').value||0,f:+$('#ef').value||0,c:+$('#ec2').value||0};
+  if(!(g>0))edit.base.g=0;
 }
+function eFindRef(it){ // 同じ料理名で、カロリーの入っている一番新しい記録
+  const ds=Object.keys(S.meals).sort().reverse();
+  for(const d of ds)for(const x of S.meals[d])if(x.id!==it.id&&x.name===it.name&&x.kcal>0&&x.grams>0)return {d,it:x};
+  return null;
+}
+function eUseRef(d,id){const x=(S.meals[d]||[]).find(i=>i.id===id);if(!x)return;
+  edit.base={g:x.grams,k:x.kcal,p:x.p,f:x.f,c:x.c};const g=+$('#eg').value||0;if(!(g>0))$('#eg').value=x.grams;
+  eShow((+$('#eg').value||x.grams)/x.grams);toast('過去の記録をもとに計算し直しました。よければ「訂正を保存」を押してください')}
+document.addEventListener('input',e=>{if(edit&&['ek','ep','ef','ec2'].includes(e.target&&e.target.id))eManual()});
 function saveEdit(){
   const date=$('#ed').value,name=$('#en').value.trim(),kcal=+$('#ek').value;
   if(!date){toast('日付を選んでください');return}
@@ -2735,7 +2754,7 @@ function viewSettings(){
     <button class="btn sub" style="margin-top:10px" onclick="rcCheck(true)">消えた記録を探して元に戻す</button>
     <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();['-rescue','-snap','-snapday','-rescue-used','-before-restore','-snap-used','-hkundo'].forEach(k=>{try{localStorage.removeItem(KEY+k)}catch(e){}});FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.23　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.24　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
