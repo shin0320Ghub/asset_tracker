@@ -204,6 +204,19 @@ svg.i{width:22px;height:22px;flex:none}
 .hk-fix{display:block;margin:12px auto 0;font-size:12.5px;color:var(--l);text-decoration:underline;background:none;border:0}
 .e-mul{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
 .e-mul button{height:36px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--ink);font-size:13px;font-weight:600}
+.nm-g{padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.035);margin-bottom:8px}
+.nm-gn{display:flex;flex-direction:column;gap:6px;font-size:14px}.nm-gn label{display:flex;align-items:center;gap:8px}
+.nm-gn input{width:18px;height:18px;accent-color:var(--leaf)}.nm-gn small{color:var(--dim);font-size:11.5px}
+.nm-g .btn{height:40px;font-size:13.5px;margin-top:8px}
+.nm-list{max-height:300px;overflow:auto;margin-top:8px;border-radius:12px;background:rgba(255,255,255,.025)}
+.nm-list label{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.05);font-size:14px}
+.nm-list label.on{background:color-mix(in srgb,var(--leaf) 12%,transparent)}
+.nm-list span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nm-list small{color:var(--dim);font-size:11.5px}
+.nm-list input,.nm-rule input{width:18px;height:18px;accent-color:var(--leaf);flex:none}
+.nm-rule{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--sub)}
+.nm-rules>div{display:grid;grid-template-columns:1fr auto 1fr auto;gap:8px;align-items:center;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.035);margin-bottom:6px;font-size:13.5px}
+.nm-rules span:first-child,.nm-rules b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nm-rules button{width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.06);border:0;color:var(--sub)}
 .low-tag.old{background:rgba(255,255,255,.06);color:var(--sub)}
 .lbl-card{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,#16212F,#121B26)}
 .lbl-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--sub)}
@@ -488,7 +501,7 @@ const CATS=['すべて','主食','主菜','副菜','果物・乳','間食','飲�
 
 const SW_KEYS=['sick','rain','time','other'];
 const SW_LBL={sick:'体調不良',rain:'雨',time:'時間不足',other:'その他'};
-function def(){return {profile:{sex:'',age:'',height:'',activity:1.375,manualKcal:''},meals:{},weights:{},waist:{},steps:{},stepWhy:{},bp:{},stepGoal:8000,goals:{},seen:{},provider:'gemini',geminiKey:'',geminiModel:'gemini-flash-latest',apiKey:'',model:'claude-sonnet-5-5'}}
+function def(){return {profile:{sex:'',age:'',height:'',activity:1.375,manualKcal:''},meals:{},weights:{},waist:{},steps:{},stepWhy:{},bp:{},nameMap:{},stepGoal:8000,goals:{},seen:{},provider:'gemini',geminiKey:'',geminiModel:'gemini-flash-latest',apiKey:'',model:'claude-sonnet-5-5'}}
 
 /* ========== データの検証（不正なデータを取り込まない） ========== */
 const RE_DAY=/^\d{4}-\d{2}-\d{2}$/,RE_YM=/^\d{4}-\d{2}$/,RE_ID=/^[0-9a-z]{1,24}$/,RE_MODEL=/^[A-Za-z0-9._-]{1,64}$/;
@@ -530,6 +543,7 @@ function sanitizeState(d){
   if(typeof d.hkLast==='string'&&/^[0-9/:（）日分 ]{1,40}$/.test(d.hkLast))o.hkLast=d.hkLast;
   if(d.adviceOk===1)o.adviceOk=1;
   if(d.mMode==='direct')o.mMode='direct';
+  o.nameMap={};if(isObj(d.nameMap))for(const k of Object.keys(d.nameMap).slice(0,300)){const a=vStr(k,60).trim(),b=vStr(d.nameMap[k],60).trim();if(a&&b&&a!==b)o.nameMap[a]=b}
   if(d.kAiOk===1)o.kAiOk=1;
   if(Array.isArray(d.checkups)){
     const kt=/^(application\/pdf|image\/(jpeg|png|heic|heif|webp|gif))$/,okUrl=u=>{try{return typeof u==='string'&&u.length<=2000&&new URL(u).protocol==='https:'}catch(e){return false}};
@@ -845,7 +859,7 @@ function lCalc(){
     <div class="calc" style="margin:6px 0 0">${[['kcal','エネルギー',Math.round(v.kcal)],['P','たんぱく質',r1(v.p)],['F','脂質',r1(v.f)],['C','炭水化物',r1(v.c)]].map(([u,l,x])=>`<div><div class="v num">${x}</div><div class="l">${l}${u==='kcal'?'':'（g）'}</div></div>`).join('')}</div></div>`;
 }
 
-function pushItem(it){(S.meals[cur]=S.meals[cur]||[]).push(Object.assign({id:uid(),meal:addMeal},it))}
+function pushItem(it){if(it&&typeof it.name==='string')it=Object.assign({},it,{name:nmApply(it.name)});(S.meals[cur]=S.meals[cur]||[]).push(Object.assign({id:uid(),meal:addMeal},it))}
 function addPicked(){const k=pick.g/pick.base;pushItem({name:pick.name,grams:Math.round(pick.g),kcal:pick.kcal*k,p:pick.p*k,f:pick.f*k,c:pick.c*k});save();closeSheet();render();toast(`${pick.name}を追加しました`)}
 function addManual(){
   if(S.mMode!=='direct'){
@@ -957,7 +971,7 @@ function cpBody(){
 function cpDo(){
   const sel=cpItems().filter(i=>cpSel[i.id]);if(!sel.length){toast('コピーする料理を選んでください');return}
   lastCopied=new Set();
-  sel.forEach(i=>{const id=uid();lastCopied.add(id);(S.meals[cur]=S.meals[cur]||[]).push({id,meal:addMeal,name:i.name,grams:i.grams||0,kcal:i.kcal,p:i.p,f:i.f,c:i.c})});
+  sel.forEach(i=>{const id=uid();lastCopied.add(id);(S.meals[cur]=S.meals[cur]||[]).push({id,meal:addMeal,name:nmApply(i.name),grams:i.grams||0,kcal:i.kcal,p:i.p,f:i.f,c:i.c})});
   save();closeSheet();render();
   toast(`${sel.length}品をコピーしました。タップで訂正できます`);
   setTimeout(()=>{lastCopied=new Set();document.querySelectorAll('.items li.new').forEach(e=>e.classList.remove('new'))},4000);
@@ -2032,6 +2046,97 @@ function waChart(){
     <path d="${line}" fill="none" stroke="var(--d)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
 }
 
+
+/* ========== 食事の品名の一括変換 ========== */
+const NM_VAR=[['御飯','ごはん'],['ご飯','ごはん'],['白飯','ごはん'],['味噌','みそ'],['玉子','たまご'],['卵','たまご'],['豆腐','とうふ'],['納豆','なっとう'],['牛乳','ぎゅうにゅう'],['珈琲','こーひー'],['林檎','りんご'],['蜜柑','みかん'],['胡瓜','きゅうり'],['人参','にんじん'],['玉葱','たまねぎ'],['葱','ねぎ'],['海苔','のり'],['饂飩','うどん'],['蕎麦','そば'],['鮭','さけ'],['鯖','さば'],['茄子','なす'],['南瓜','かぼちゃ'],['大根','だいこん'],['生姜','しょうが'],['焼き','やき'],['焼','やき'],['揚げ','あげ'],['煮物','にもの'],['お握り','おにぎり'],['御握り','おにぎり'],['麺','めん']];
+let nmSel=new Set(),nmQ='',nmTo='',nmRule=true;
+function nmKey(s){ // 表記ゆれを吸収した比較用のキー
+  let t=String(s||'').normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+  for(const [a,b] of NM_VAR)t=t.split(a).join(b);
+  return t.replace(/[\s・、。,.]/g,'');
+}
+function nmApply(name){const m=S.nameMap||{};return m[name]||name} // 記録するときの自動変換
+function nmNames(){ // 品名ごとの件数
+  const c=new Map();for(const d of Object.keys(S.meals))for(const it of S.meals[d])c.set(it.name,(c.get(it.name)||0)+1);
+  return [...c.entries()].map(([name,n])=>({name,n})).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'ja'));
+}
+function nmGroups(){
+  const g=new Map();for(const x of nmNames()){const k=nmKey(x.name);if(!k)continue;if(!g.has(k))g.set(k,[]);g.get(k).push(x)}
+  return [...g.values()].filter(a=>a.length>1).sort((a,b)=>b.reduce((s,x)=>s+x.n,0)-a.reduce((s,x)=>s+x.n,0));
+}
+function nmOpen(){
+  nmSel=new Set();nmQ='';nmTo='';
+  const gs=nmGroups(),rules=Object.entries(S.nameMap||{}),u=nmUndoInfo();
+  openSheet(`<h3 style="display:flex;align-items:center;gap:8px"><span style="color:var(--leaf)">${IC.pen}</span>品名をまとめる</h3>
+  <div class="muted">「ごはん」と「ご飯」のように、同じ食べ物で書き方が違う品名を、1つの名前にそろえます。カロリーやPFC、量は変わりません。</div>
+  ${u?`<button class="btn sub" style="margin-top:12px;height:44px;font-size:14px" onclick="nmUndo()">直前の一括変換を元に戻す（${esc(vStr(u.at,30))}・${u.ch.length}件）</button>`:''}
+  <div class="h2" style="margin:16px 2px 6px">同じものかもしれない品名</div>
+  ${gs.length?gs.slice(0,20).map((g,gi)=>`<div class="nm-g">
+    <div class="nm-gn">${g.map((x,i)=>`<label><input type="radio" name="nmg${gi}" value="${i}" ${i===0?'checked':''}> ${esc(x.name)} <small>${x.n}件</small></label>`).join('')}</div>
+    <button class="btn sub" onclick="nmGroupDo(${gi})">選んだ名前にまとめる</button></div>`).join('')
+    :'<div class="muted" style="padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.035)">表記ゆれの候補は見つかりませんでした。下の一覧から自分で選んでまとめることもできます。</div>'}
+  <div class="h2" style="margin:18px 2px 6px">自分で選んでまとめる・名前を変える</div>
+  <input class="field" id="nmq" placeholder="品名で絞り込み（例：パン）" autocomplete="off" oninput="nmQ=this.value;nmDraw()">
+  <div id="nmlist" class="nm-list"></div>
+  <div id="nmact"></div>
+  <label class="nm-rule"><input type="checkbox" ${nmRule?'checked':''} onchange="nmRule=this.checked"> これから記録するときも、自動でこの名前にそろえる</label>
+  ${rules.length?`<div class="h2" style="margin:18px 2px 6px">自動でそろえる設定（${rules.length}件）</div>
+  <div class="nm-rules">${rules.map(([a,b])=>`<div><span>${esc(a)}</span><span class="muted">→</span><b>${esc(b)}</b><button aria-label="この設定を削除" onclick="nmRuleDel(this.dataset.k)" data-k="${esc(a)}">×</button></div>`).join('')}</div>`:''}
+  <button class="btn sub" style="margin-top:16px" onclick="closeSheet()">閉じる</button>`);
+  window._nmg=gs;nmDraw();
+}
+function nmDraw(){
+  const all=nmNames(),q=nmKey(nmQ),list=q?all.filter(x=>nmKey(x.name).includes(q)):all;
+  const e=$('#nmlist');if(!e)return;
+  window._nml=list.slice(0,80);
+  e.innerHTML=window._nml.length?window._nml.map((x,i)=>`<label class="${nmSel.has(x.name)?'on':''}"><input type="checkbox" ${nmSel.has(x.name)?'checked':''} onchange="nmToggle(${i},this.checked)"><span>${esc(x.name)}</span><small>${x.n}件</small></label>`).join('')+(list.length>80?`<div class="muted" style="padding:6px 4px;font-size:12px">ほか${list.length-80}件。絞り込んでください。</div>`:'')
+    :'<div class="muted" style="padding:10px 4px">見つかりませんでした</div>';
+  nmDrawAct();
+}
+function nmToggle(i,on){const x=window._nml[i];if(!x)return;if(on)nmSel.add(x.name);else nmSel.delete(x.name);
+  if(!($('#nmto')&&$('#nmto').dataset.typed)){const top=nmNames().find(y=>nmSel.has(y.name));nmTo=top?top.name:''}
+  nmDraw()}
+function nmDrawAct(){
+  const e=$('#nmact');if(!e)return;const n=nmSel.size;
+  if(!n){e.innerHTML='<div class="muted" style="font-size:12px;margin-top:6px">まとめたい品名にチェックを入れてください（1つだけなら名前の変更になります）。</div>';return}
+  const cnt=nmNames().filter(x=>nmSel.has(x.name)).reduce((a,x)=>a+x.n,0);
+  e.innerHTML=`<label class="f">そろえる名前<input class="field" id="nmto" maxlength="60" value="${esc(nmTo)}" oninput="nmTo=this.value;this.dataset.typed=1"></label>
+  <button class="btn" style="margin-top:10px" onclick="nmManualDo()">${n}種類・${cnt}件の品名を変える</button>`;
+}
+function nmRun(froms,to,why){
+  to=vStr(to,60).trim();if(!to){toast('そろえる名前を入力してください');return false}
+  const fs=new Set(froms.filter(f=>f!==to));if(!fs.size){toast('変える品名がありません');return false}
+  const ch=[];
+  for(const d of Object.keys(S.meals))for(const it of S.meals[d])if(fs.has(it.name)){ch.push([d,it.id,it.name]);it.name=to}
+  const prevRules={};
+  if(nmRule){S.nameMap=S.nameMap||{};
+    for(const f of fs){prevRules[f]=S.nameMap[f]??null;S.nameMap[f]=to}
+    for(const k of Object.keys(S.nameMap))if(fs.has(S.nameMap[k])&&!(k in prevRules)){prevRules[k]=S.nameMap[k];S.nameMap[k]=to} // 古い設定の行き先も更新
+    if(S.nameMap[to]){prevRules[to]=S.nameMap[to];delete S.nameMap[to]}
+  }
+  const t=new Date(),at=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+  try{localStorage.setItem(KEY+'-nmundo',JSON.stringify({at,ch,rules:prevRules}))}catch(e){}
+  save();render();toast(`${ch.length}件の品名を「${to}」にそろえました`);return true;
+}
+function nmGroupDo(gi){
+  const g=(window._nmg||[])[gi];if(!g)return;const r=document.querySelector(`input[name="nmg${gi}"]:checked`),to=g[+(r?r.value:0)].name;
+  if(!confirm(`${g.map(x=>`「${x.name}」`).join('')}を「${to}」にそろえます。よろしいですか？`))return;
+  if(nmRun(g.map(x=>x.name),to))nmOpen();
+}
+function nmManualDo(){
+  const to=vStr(nmTo,60).trim();if(!to){toast('そろえる名前を入力してください');return}
+  if(!confirm(`${[...nmSel].map(x=>`「${x}」`).join('')}を「${to}」に変えます。よろしいですか？`))return;
+  if(nmRun([...nmSel],to))nmOpen();
+}
+function nmRuleDel(k){if(S.nameMap&&k in S.nameMap){delete S.nameMap[k];save();toast('自動でそろえる設定を削除しました');nmOpen()}}
+function nmUndoInfo(){try{const u=JSON.parse(localStorage.getItem(KEY+'-nmundo')||'null');if(isObj(u)&&Array.isArray(u.ch))return u}catch(e){}return null}
+function nmUndo(){
+  const u=nmUndoInfo();if(!u)return;if(!confirm(`${vStr(u.at,30)}の一括変換（${u.ch.length}件）を元に戻します。よろしいですか？`))return;
+  for(const c of u.ch){if(!Array.isArray(c))continue;const [d,id,old]=c;const it=(S.meals[d]||[]).find(x=>x.id===id);if(it&&typeof old==='string')it.name=vStr(old,60)}
+  if(isObj(u.rules)){S.nameMap=S.nameMap||{};for(const [k,v] of Object.entries(u.rules)){if(v==null)delete S.nameMap[k];else S.nameMap[k]=vStr(v,60)}}
+  localStorage.removeItem(KEY+'-nmundo');save();render();toast('一括変換の前に戻しました');nmOpen();
+}
+
 /* ========== 月間目標 ========== */
 const ymOf=d=>d.slice(0,7);
 function monthInfo(ym){
@@ -2747,14 +2852,19 @@ function viewSettings(){
     <div class="grid2" style="margin-top:12px"><button class="btn sub" onclick="testAI()">接続テスト</button><button class="btn warn" onclick="if(confirm('この端末に保存したAPIキーを削除しますか？')){S.geminiKey='';S.apiKey='';save();render();toast('APIキーを削除しました')}">キーを削除</button></div>
   </section>
   <section class="card">
+    <b>食事の品名</b>
+    <div class="muted" style="margin:4px 0 10px">「ごはん」と「ご飯」のように書き方が違う品名を、1つの名前にそろえます。そろえておくと、コピーの検索や記録の振り返りがしやすくなります。${(()=>{const n=nmGroups().length;return n?`<br><b style="color:var(--warn)">まとめられそうな品名が${n}組あります。</b>`:''})()}</div>
+    <button class="btn sub" onclick="nmOpen()">品名をまとめる（一括変換）</button>
+  </section>
+  <section class="card">
     <b>データ</b>
     <div class="muted" style="margin:4px 0 10px">記録はこの端末のブラウザに保存されています。機種変更の前にはバックアップを取ってください。健康診断の結果ファイル（PDF・写真）はバックアップに含まれないため、元のファイルも保管してください。</div>
     <div class="grid2"><button class="btn sub" onclick="exportData()">バックアップを保存</button>
     <label class="btn sub" style="position:relative">バックアップから復元<input type="file" accept="application/json,.json" onchange="importData(this)" style="position:absolute;inset:0;opacity:0"></label></div>
     <button class="btn sub" style="margin-top:10px" onclick="rcCheck(true)">消えた記録を探して元に戻す</button>
-    <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();['-rescue','-snap','-snapday','-rescue-used','-before-restore','-snap-used','-hkundo'].forEach(k=>{try{localStorage.removeItem(KEY+k)}catch(e){}});FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
+    <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();['-rescue','-snap','-snapday','-rescue-used','-before-restore','-snap-used','-hkundo','-nmundo'].forEach(k=>{try{localStorage.removeItem(KEY+k)}catch(e){}});FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.24　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.25　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
@@ -2797,7 +2907,7 @@ function rcSource(manual){ // 控えのうち、今のデータにない日が�
 function rcMerge(b){
   const n=b,c=S,D=def();
   for(const [m] of RC_MAPS)n[m]=Object.assign({},b[m],c[m]); // 同じ日は今のデータを優先
-  n.stepWhy=Object.assign({},b.stepWhy,c.stepWhy);
+  n.stepWhy=Object.assign({},b.stepWhy,c.stepWhy);n.nameMap=Object.assign({},b.nameMap,c.nameMap);
   n.goals=Object.assign({},b.goals,c.goals);n.seen=Object.assign({},b.seen,c.seen);
   const ids=new Set((c.checkups||[]).map(x=>x.id));n.checkups=[...(c.checkups||[]),...(b.checkups||[]).filter(x=>!ids.has(x.id))];
   if(c.profile.sex||c.profile.age||c.profile.height)n.profile=c.profile;
