@@ -106,7 +106,7 @@ dialog::backdrop{background:#000a}
 </style>
 </head>
 <body>
-<header><h1>予定ノート</h1><span class="ver">Ver1.0</span><button id="sync">更新</button></header>
+<header><h1>予定ノート</h1><span class="ver">Ver1.1</span><button id="sync">更新</button></header>
 <form id="quick" autocomplete="off"><input id="qi" enterkeyhint="done" aria-label="文字か音声で登録" placeholder="例：明日15時に歯医者"><button type="button" id="mic" aria-label="音声で入力"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="btn pri" style="min-height:48px">登録</button></form>
 <main id="main"></main>
 <button id="add" aria-label="予定を追加">＋</button>
@@ -120,6 +120,8 @@ const DEFAULT_CLIENT_ID='';
 const SCOPES=['https://www.googleapis.com/auth/calendar.events','https://www.googleapis.com/auth/calendar.calendarlist.readonly','https://www.googleapis.com/auth/calendar.app.created'];
 const MEMO='記録メモ';
 const API='https://www.googleapis.com/calendar/v3';
+const ASK_GET='完了していないリマインダーをすべて検索し、1件ごとに「##タイトル##期限##リスト名」という形の1行のテキストを作ってください。##は半角の記号です。期限は「yyyy/MM/dd HH:mm」の書式にし、期限がないものは空にします。すべての行を改行でつなげて、クリップボードにコピーしてください。結果の表示や確認はしないでください。';
+const ASK_ADD='ショートカットの入力として、titleとdateを含むJSONのテキストを受け取ります。入力から辞書を取得し、titleの値を名前にして新規リマインダーを追加してください。dateの値（例：2026/12/31 15:00）は日付に変換し、そのリマインダーの通知の日時にしてください。確認の表示はしないでください。';
 const SC_ADD='予定ノート追加',SC_GET='予定ノート取得';
 const TZ=Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Tokyo';
 const DOW='日月火水木金土';
@@ -339,20 +341,28 @@ function vSet(){
    li('「承認済みのリダイレクトURI」に次を登録します。作成時に欄がなければ、「クライアント」の画面で後から追加できます。',h('br'),hosted()?cp(redirectUri()):'GitHubに置いたページで開くと、ここにURLが出ます。'),
    li('「APIとサービス」→「ライブラリ」で ',act('Google Calendar API'),' を探し、有効にします。'),
    li('表示されたクライアントIDを上の欄に入れ、「保存して接続」を押します。許可のチェックはすべて入れてください。'))),
-  h('details',{},h('summary',{},'手順2 リマインダーの読み込み'),h('p',{class:'small'},'iPhoneの「ショートカット」アプリで新規作成し、次の順にアクションを並べます。'),h('ol',{},
-   li('名前を ',cp(SC_GET),' にします。'),
-   li(act('リマインダーを検索'),'：フィルタを追加し「完了」が「いいえ」にします。'),
-   li(act('各項目を繰り返す'),'：対象は「リマインダー」です。'),
-   li('繰り返しの中に ',act('テキスト'),' を置き、次の形にします。',h('br'),h('code',{},'##［名前］##［期限］##［リスト］'),h('br'),'［ ］の部分は文字ではなく、変数の「繰り返し項目」を入れ、それをタップして「名前」「期限」「リスト」を選びます。期限は日付の書式をISO 8601にし、時刻を含めます。'),
-   li('「繰り返しの終了」の下に ',act('テキストを結合'),'：対象は「繰り返しの結果」、区切りは改行です。'),
-   li(act('クリップボードにコピー'),' を最後に置きます。'))),
-  h('details',{},h('summary',{},'手順3 リマインダーへの追加'),h('ol',{},
-   li('もう1つ新規作成し、名前を ',cp(SC_ADD),' にします。'),
-   li(act('入力から辞書を取得'),'：対象は「ショートカットの入力」です。'),
-   li(act('辞書の値を取得'),'：キーに ',h('code',{},'title')),
-   li(act('辞書の値を取得'),'：キーに ',h('code',{},'date'),'、辞書は2番の結果を選びます。'),
-   li(act('入力から日付を取得'),'：対象は4番の結果です。'),
-   li(act('新規リマインダーを追加'),'：名前に3番の結果、「通知」に5番の日付を入れます。')),h('p',{class:'small'},'これで、アプリの＋から「リマインダー」を選んで追加できます。')),
+  h('details',{},h('summary',{},'手順2 リマインダーの読み込み'),
+   h('p',{class:'small'},'iOS 27用の手順です。文章で作る方法は、iPhone 15 Pro以降などApple Intelligence対応の機種で使えます。'),
+   h('ol',{},li('「ショートカット」アプリで「＋」を押します。'),li('入力欄に次の文章を貼り付けて送信します。',h('br'),cp(ASK_GET)),
+    li('できあがったら、上部の名前を押して「名称変更」を選び、',cp(SC_GET),' にします。1文字でも違うと動きません。'),
+    li('この画面に戻り、「リマインダー」→「iPhoneから読み込む」で試します。許可を求められたら許可してください。')),
+   h('details',{},h('summary',{},'手作業で作る場合'),h('ol',{},
+    li('「＋」→「新規ショートカット」→「名称変更」で ',cp(SC_GET),' にします。'),
+    li('「アクションを追加」から ',act('リマインダーを検索'),'：フィルタを追加し「完了」が「いいえ」にします。'),
+    li(act('各項目を繰り返す'),'：対象は「リマインダー」です。'),
+    li('繰り返しの中に ',act('テキスト'),' を置き、次の形にします。',h('br'),h('code',{},'##［名前］##［期限］##［リスト］'),h('br'),'［ ］は文字ではなく変数です。「繰り返し項目」を入れ、それを押して「名前」「期限」「リスト」を選びます。'),
+    li('「繰り返しの終了」の下に ',act('テキストを結合'),'：対象は「繰り返しの結果」、区切りは改行です。'),
+    li(act('クリップボードにコピー'),' を最後に置き、「完了」を押します。')))),
+  h('details',{},h('summary',{},'手順3 リマインダーへの追加'),
+   h('ol',{},li('手順2と同じように「＋」を押し、次の文章を貼り付けて送信します。',h('br'),cp(ASK_ADD)),
+    li('「名称変更」で ',cp(SC_ADD),' にします。'),li('この画面の＋から「リマインダー」を選び、5分後の時刻で試します。')),
+   h('details',{},h('summary',{},'手作業で作る場合'),h('ol',{},
+    li('「＋」→「新規ショートカット」→「名称変更」で ',cp(SC_ADD),' にします。'),
+    li('「アクションを追加」から ',act('入力から辞書を取得'),'：対象は「ショートカットの入力」です。'),
+    li(act('辞書の値を取得'),'：キーに ',h('code',{},'title')),
+    li(act('辞書の値を取得'),'：キーに ',h('code',{},'date'),'、対象は2番の「辞書」にします。'),
+    li(act('入力から日付を取得'),'：対象は4番の結果です。'),
+    li(act('新規リマインダーを追加'),'：名前に3番の結果を入れ、「通知」に5番の日付を入れて「完了」を押します。')))),
   h('details',{},h('summary',{},'文字と音声での登録'),h('p',{class:'small'},'「明日15時に歯医者、30分前に通知」「毎週月曜10時から11時 定例会議」のように話すか入力すると、内容を確認する画面が開きます。日時のない文や「〜した」という文はメモになります。登録前に種類を変えられます。'),h('p',{class:'small'},'マイクボタンが動かないときは、入力欄をタップし、キーボードのマイクで話してください。')))]}
 
 /* ---------- 予定の詳細と編集 ---------- */
