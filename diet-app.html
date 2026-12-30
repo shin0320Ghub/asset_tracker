@@ -544,6 +544,7 @@ function sanitizeState(d){
   if(d.adviceOk===1)o.adviceOk=1;
   if(d.mMode==='direct')o.mMode='direct';
   o.nameMap={};if(isObj(d.nameMap))for(const k of Object.keys(d.nameMap).slice(0,300)){const a=vStr(k,60).trim(),b=vStr(d.nameMap[k],60).trim();if(a&&b&&a!==b)o.nameMap[a]=b}
+  nmMigrate(o);
   if(d.kAiOk===1)o.kAiOk=1;
   if(Array.isArray(d.checkups)){
     const kt=/^(application\/pdf|image\/(jpeg|png|heic|heif|webp|gif))$/,okUrl=u=>{try{return typeof u==='string'&&u.length<=2000&&new URL(u).protocol==='https:'}catch(e){return false}};
@@ -2053,7 +2054,13 @@ let nmSel=new Set(),nmQ='',nmTo='',nmRule=true;
 function nmKey(s){ // 表記ゆれを吸収した比較用のキー
   let t=String(s||'').normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
   for(const [a,b] of NM_VAR)t=t.split(a).join(b);
+  t=t.replace(/[(（\[［][^)）\]］]*\d[^)）\]］]*[)）\]］]/g,'').replace(/\d+(\.\d+)?\s*(g|ｇ|ぐらむ|ml|個|こ|枚|まい|杯|はい|本|ほん|切れ|きれ)/g,'');
   return t.replace(/[\s・、。,.]/g,'');
+}
+function nmMigrate(st){ // そろえる設定があるのに古い名前のまま残っている記録を、新しい名前に直す
+  const m=st&&st.nameMap;if(!m||!Object.keys(m).length)return 0;let n=0;
+  for(const d of Object.keys(st.meals||{}))for(const it of st.meals[d]){let t=it.name,g=0;while(m[t]&&g++<5)t=m[t];if(t!==it.name){it.name=t;n++}}
+  return n;
 }
 function nmApply(name){const m=S.nameMap||{};return m[name]||name} // 記録するときの自動変換
 function nmNames(){ // 品名ごとの件数
@@ -2864,7 +2871,7 @@ function viewSettings(){
     <button class="btn sub" style="margin-top:10px" onclick="rcCheck(true)">消えた記録を探して元に戻す</button>
     <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();['-rescue','-snap','-snapday','-rescue-used','-before-restore','-snap-used','-hkundo','-nmundo'].forEach(k=>{try{localStorage.removeItem(KEY+k)}catch(e){}});FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.25　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.26　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
@@ -2927,7 +2934,7 @@ function rcCheck(manual){
 function rcDo(){
   const r=window._rc;if(!r)return;
   try{localStorage.setItem(KEY+'-before-restore',JSON.stringify(S))}catch(e){}
-  S=rcMerge(r.d);save();
+  S=rcMerge(r.d);nmMigrate(S);save();
   try{localStorage.setItem(KEY+r.k+'-used',localStorage.getItem(KEY+r.k));localStorage.removeItem(KEY+r.k)}catch(e){}
   closeSheet();render();toast('データを元に戻しました');
 }
