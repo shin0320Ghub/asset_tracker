@@ -217,6 +217,17 @@ svg.i{width:22px;height:22px;flex:none}
 .nm-rules>div{display:grid;grid-template-columns:1fr auto 1fr auto;gap:8px;align-items:center;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.035);margin-bottom:6px;font-size:13.5px}
 .nm-rules span:first-child,.nm-rules b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nm-rules button{width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.06);border:0;color:var(--sub)}
+.cm-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin:12px 0}
+.cm-f{display:flex;flex-direction:column;gap:4px}.cm-f span{font-size:12.5px;color:var(--sub);font-weight:600}.cm-f small{font-size:11px;font-weight:500;color:var(--dim)}
+.cm-f input{height:46px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--ink);font-size:18px;font-family:"DM Sans",sans-serif;font-weight:700;padding:0 12px;width:100%;min-width:0}
+.cm-f input::placeholder{font-size:13px;font-weight:500;color:var(--dim)}
+.cm-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cm-t{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:10px;border-radius:14px;background:var(--card);border:1px solid rgba(255,255,255,.06);text-align:left;color:var(--ink);min-width:0}
+.cm-t.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.cm-t .l{font-size:11.5px;color:var(--sub);white-space:nowrap}.cm-t b{font-size:19px;color:var(--c)}.cm-t b small{font-size:10.5px;color:var(--sub);font-weight:500}
+.cm-t .d{font-size:10.5px;color:var(--dim)}.cm-t .d.down{color:var(--pos)}.cm-t .d.up{color:var(--warn)}
+.cm-t .j{font-size:10px;font-weight:700;padding:0 6px;border-radius:999px;margin-top:2px}.cm-t .j.ok{background:rgba(76,217,140,.14);color:var(--pos)}.cm-t .j.warn{background:rgba(242,193,78,.16);color:#F2C14E}.cm-t .j.bad{background:rgba(224,96,94,.18);color:#FF8A86}
+.cm-row{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12px;color:var(--sub);margin-top:2px}.cm-row b{color:var(--ink);font-size:12.5px}
 .low-tag.old{background:rgba(255,255,255,.06);color:var(--sub)}
 .lbl-card{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,#16212F,#121B26)}
 .lbl-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--sub)}
@@ -501,7 +512,7 @@ const CATS=['すべて','主食','主菜','副菜','果物・乳','間食','飲�
 
 const SW_KEYS=['sick','rain','time','other'];
 const SW_LBL={sick:'体調不良',rain:'雨',time:'時間不足',other:'その他'};
-function def(){return {profile:{sex:'',age:'',height:'',activity:1.375,manualKcal:''},meals:{},weights:{},waist:{},steps:{},stepWhy:{},bp:{},nameMap:{},stepGoal:8000,goals:{},seen:{},provider:'gemini',geminiKey:'',geminiModel:'gemini-flash-latest',apiKey:'',model:'claude-sonnet-5-5'}}
+function def(){return {profile:{sex:'',age:'',height:'',activity:1.375,manualKcal:''},meals:{},weights:{},waist:{},comp:{},steps:{},stepWhy:{},bp:{},nameMap:{},stepGoal:8000,goals:{},seen:{},provider:'gemini',geminiKey:'',geminiModel:'gemini-flash-latest',apiKey:'',model:'claude-sonnet-5-5'}}
 
 /* ========== データの検証（不正なデータを取り込まない） ========== */
 const RE_DAY=/^\d{4}-\d{2}-\d{2}$/,RE_YM=/^\d{4}-\d{2}$/,RE_ID=/^[0-9a-z]{1,24}$/,RE_MODEL=/^[A-Za-z0-9._-]{1,64}$/;
@@ -531,6 +542,8 @@ function sanitizeState(d){
   o.waist=days(d.waist,v=>{const x=vNum(v,40,200);return x==null?null:Math.round(x*10)/10});
   if(typeof d.waistBase==='string'&&RE_DAY.test(d.waistBase)&&new Date(d.waistBase+'T00:00:00').getDay()===6)o.waistBase=d.waistBase;
   o.stepWhy=days(d.stepWhy,v=>isObj(v)&&SW_KEYS.includes(v.r)?(v.r==='other'?{r:'other',t:vStr(v.t,60)}:{r:v.r}):null);
+  o.comp=days(d.comp,v=>{if(!isObj(v))return null;const r={},L={fat:[3,75,1],visc:[1,59,1],mus:[10,70,1],bmr:[500,5000,0],bmi:[10,60,1]};
+    for(const k in L){const x=vNum(v[k],L[k][0],L[k][1]);if(x!=null)r[k]=L[k][2]?Math.round(x*10)/10:Math.round(x)}return Object.keys(r).length?r:null});
   o.steps=days(d.steps,v=>{const x=vNum(v,0,200000);return x==null?null:Math.round(x)});
   o.bp=days(d.bp,sanitizeBP);
   o.stepGoal=Math.round(vNum(d.stepGoal,1000,100000)??8000);
@@ -642,7 +655,7 @@ const CHK_ITEMS=[
   {k:'bpam',n:'血圧（朝）',ok:d=>!!(S.bp[d]&&S.bp[d].am),go:"bpSlot='am';openBody('bp')"},
   {k:'bppm',n:'血圧（夜）',ok:d=>!!(S.bp[d]&&S.bp[d].pm),go:"bpSlot='pm';openBody('bp')"},
   {k:'steps',n:'歩数',ok:d=>S.steps[d]!=null,go:"openBody('steps')"},
-  {k:'waist',n:'腹囲（隔週土曜）',on:d=>waIsDay(d),ok:d=>S.waist[d]!=null||[1,2,3,4,5,6].some(i=>S.waist[addDays(d,i)]!=null&&addDays(d,i)<=TODAY())||[1,2].some(i=>S.waist[addDays(d,-i)]!=null),go:"waDate=cur;openBody('waist')"}];
+  {k:'waist',n:'腹囲・体組成（隔週土曜）',on:d=>waIsDay(d),ok:d=>cmHas(d)||[1,2,3,4,5,6].some(i=>cmHas(addDays(d,i))&&addDays(d,i)<=TODAY())||[1,2].some(i=>cmHas(addDays(d,-i))),go:"waDate=cur;openBody('waist')"}];
 function chkItems(d){return CHK_ITEMS.filter(x=>!x.on||x.on(d))}
 function chkMissing(d){return chkItems(d).filter(x=>!x.ok(d))}
 function chkStart(){ // 記録を始めた日（それより前の日は未登録として数えない）
@@ -1173,7 +1186,7 @@ let wDate=null,wVal=null;
 let bodyMode='weight',bpSlot='am',sRange=30,bRange=30;
 function openBody(m){bodyMode=m;tab='weight';wDate=cur;wVal=null;if(m!=='waist')waDate=null;render();scrollTo(0,0)}
 function viewBody(){
-  const seg=`<div class="seg" style="margin-bottom:12px">${[['weight',IC.scale+'体重'],['steps',IC.steps+'歩数'],['bp',IC.heart+'血圧'],['waist',IC.tape+'腹囲'],['kenshin',IC.clip+'健診']].map(([k,l])=>`<button class="${bodyMode===k?'on':''}" onclick="bodyMode='${k}';render()">${l}</button>`).join('')}</div>`;
+  const seg=`<div class="seg" style="margin-bottom:12px">${[['weight',IC.scale+'体重'],['steps',IC.steps+'歩数'],['bp',IC.heart+'血圧'],['waist',IC.tape+'体組成'],['kenshin',IC.clip+'健診']].map(([k,l])=>`<button class="${bodyMode===k?'on':''}" onclick="bodyMode='${k}';render()">${l}</button>`).join('')}</div>`;
   const body=bodyMode==='waist'?viewWaist():bodyMode==='weight'?viewWeight():bodyMode==='steps'?viewSteps():bodyMode==='kenshin'?viewKenshin():viewBP();
   return `<div class="top"><div class="brand"><span class="bi">${IC.trend}</span>からだの記録</div></div>${seg}${body}`;
 }
@@ -1947,7 +1960,7 @@ function waKeys(){return Object.keys(S.waist||{}).sort()}
 function waSat(d){const t=parse(d);return addDays(d,(6-t.getDay()+7)%7)} // その日以降で最初の土曜日
 function waBase(){ // 計測する土曜日の基準
   if(S.waistBase)return S.waistBase;
-  const ks=waKeys();if(ks.length){const t=parse(ks[0]);return addDays(ks[0],6-t.getDay())} // 最初の記録の週の土曜日
+  const ks=cmDays();if(ks.length){const t=parse(ks[0]);return addDays(ks[0],6-t.getDay())} // 最初の記録の週の土曜日
   return waSat(TODAY());
 }
 function waIsDay(d){ // 計測日（隔週の土曜日）か
@@ -1958,13 +1971,13 @@ function waNext(from){let d=waSat(from);if(!waIsDay(d))d=addDays(d,7);return d}
 function waRef(){return S.profile.sex==='female'?90:85}
 function waMd(d){const t=parse(d);return `${t.getMonth()+1}/${t.getDate()}(${WD[t.getDay()]})`}
 function waSchedule(){
-  const today=TODAY(),done=waIsDay(today)&&S.waist[today]!=null,nx=done?addDays(today,14):waNext(today),nx2=addDays(nx,14);
+  const today=TODAY(),done=waIsDay(today)&&cmHas(today),nx=done?addDays(today,14):waNext(today),nx2=addDays(nx,14);
   const days=Math.round((parse(nx)-parse(today))/864e5);
-  const lastDay=addDays(nx,-14),missed=!done&&lastDay<today&&lastDay>=addDays(today,-6)&&S.waist[lastDay]==null&&!waKeys().some(k=>k>lastDay);
-  const st=done?['今日の計測は完了しました','var(--pos)']:nx===today?['今日は腹囲を測る日です','var(--b)']:[`次の計測日まで あと${days}日`,'var(--sub)'];
+  const lastDay=addDays(nx,-14),missed=!done&&lastDay<today&&lastDay>=addDays(today,-6)&&!cmHas(lastDay)&&!cmDays().some(k=>k>lastDay);
+  const st=done?['今日の計測は完了しました','var(--pos)']:nx===today?['今日は腹囲・体組成を測る日です','var(--b)']:[`次の計測日まで あと${days}日`,'var(--sub)'];
   return `<section class="card wa-sch ${nx===today&&!done?'due':''}">
     <div class="wa-cal">${IC.cal}</div>
-    <div style="flex:1;min-width:0"><small>腹囲は<b>2週間に1回・土曜日</b>に測ります</small>
+    <div style="flex:1;min-width:0"><small>腹囲・体組成は<b>2週間に1回・土曜日</b>に測ります</small>
       <div class="wa-nx">次の計測日 <b class="num">${waMd(nx)}</b></div>
       <div class="wa-st" style="color:${st[1]}">${st[0]}</div>
       ${missed?`<div class="wa-st" style="color:var(--warn)">${waMd(lastDay)}の計測がまだです。今日測ってもかまいません。</div>`:''}
@@ -1975,78 +1988,148 @@ function waShift(){
   if(!confirm('計測する土曜日を1週ずらします。\n（例：今の予定が12/12なら、12/19からの隔週になります）'))return;
   S.waistBase=addDays(waBase(),7);save();render();toast(`次の計測日は ${waMd(waNext(TODAY()))} です`);
 }
+
+/* ========== 腹囲・体組成（隔週土曜日に計測） ========== */
+let cmSel='waist';
+function cmAgeBand(){const a=+S.profile.age||0;return a>=60?2:a>=40?1:0}
+const CM=[
+  {k:'waist',n:'腹囲',u:'cm',dec:1,min:40,max:200,down:true,col:'#8B5CF6',ph:'85.0',
+    refs:()=>[{v:waRef(),t:`基準 ${waRef()}`}]},
+  {k:'fat',n:'体脂肪率',u:'%',dec:1,min:3,max:75,down:true,col:'#E0605E',ph:'22.0',
+    refs:()=>{const f=S.profile.sex==='female',v=f?[35,35,36][cmAgeBand()]:[22,23,25][cmAgeBand()];return [{v,t:`標準の上限 ${v}`}]}},
+  {k:'visc',n:'内臓脂肪レベル',s:'内臓脂肪',u:'',dec:1,min:1,max:59,down:true,col:'#D9A21B',ph:'9',
+    refs:()=>[{v:10,t:'10以上 やや高い'},{v:15,t:'15以上 高い'}]},
+  {k:'mus',n:'骨格筋率',u:'%',dec:1,min:10,max:70,down:false,col:'#1E9E80',ph:'32.0',
+    refs:()=>{const f=S.profile.sex==='female',v=f?[26,24.9,24][cmAgeBand()]:[33.3,33.1,32.9][cmAgeBand()];return [{v,t:`標準の下限 ${v}`}]}},
+  {k:'bmr',n:'基礎代謝',u:'kcal',dec:0,min:500,max:5000,down:false,col:'#3D7BEA',ph:'1600',
+    refs:()=>{const c=calc();return c.bmr?[{v:Math.round(c.bmr),t:`計算の目安 ${Math.round(c.bmr)}`}]:[]}},
+  {k:'bmi',n:'BMI',u:'',dec:1,min:10,max:60,down:true,col:'#0B5D4B',sc:'#6FD6BC',ph:'24.0',
+    refs:()=>[{v:25,t:'25以上 肥満'}]}];
+function cmDef(k){return CM.find(m=>m.k===k)}
+function cmGet(k,d){return k==='waist'?S.waist[d]:(S.comp[d]||{})[k]}
+function cmHas(d){return S.waist[d]!=null||S.comp[d]!=null}
+function cmDays(){return [...new Set([...Object.keys(S.waist||{}),...Object.keys(S.comp||{})])].sort()}
+function cmKeys(k){return cmDays().filter(d=>cmGet(k,d)!=null)}
+function cmFmt(m,v){return v==null?'—':(+v).toFixed(m.dec)}
+function cmJudge(m,v){ // 基準との比較（画面とレポートで共通）
+  if(v==null)return null;const r=m.refs();
+  if(m.k==='visc')return v>=15?['高い','bad']:v>=10?['やや高い','warn']:['標準','ok'];
+  if(m.k==='bmi')return v>=25?['肥満','warn']:v<18.5?['やせ','warn']:['普通','ok'];
+  if(m.k==='bmr'||!r.length)return null;
+  return m.down?(v<r[0].v?['基準内','ok']:['高め','warn']):(v>=r[0].v?['標準','ok']:['低め','warn']);
+}
+function cmBmiCalc(d){ // その日（なければ直近）の体重と身長から
+  const h=+S.profile.height;if(!h)return null;const ks=wKeys().filter(k=>k<=d);if(!ks.length)return null;
+  const w=S.weights[ks[ks.length-1]];return r1(w/((h/100)**2));
+}
 function viewWaist(){
-  waDate=waDate||(waIsDay(cur)||S.waist[cur]!=null?cur:TODAY());
-  const ks=waKeys(),n=ks.length,last=n?S.waist[ks[n-1]]:null,prev=n>1?S.waist[ks[n-2]]:null,first=n?S.waist[ks[0]]:null;
-  const cv=S.waist[waDate]??last??'';const ref=waRef();
-  const dt=(v)=>v==null?'—':(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(1);
-  const dc=v=>v==null?'':v<0?'down':v>0?'up':'';
+  waDate=waDate||(waIsDay(cur)||cmHas(cur)?cur:TODAY());
+  const ds=cmDays(),has=cmHas(waDate),bc=cmBmiCalc(waDate);
+  const last=k=>{const ks=cmKeys(k);return ks.length?cmGet(k,ks[ks.length-1]):null};
+  const dt=(m,v)=>v==null?'':(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(m.dec);
+  const good=(m,d)=>d==null||d===0?'':(m.down?d<0:d>0)?'down':'up'; // 良い変化=緑
+  const fld=m=>{const v=cmGet(m.k,waDate),lv=last(m.k);return `<label class="cm-f"><span>${m.n}${m.u?`<small>（${m.u}）</small>`:''}</span>
+    <input id="cm_${m.k}" type="number" inputmode="decimal" step="${m.dec?0.1:1}" value="${v!=null?cmFmt(m,v):''}" placeholder="${m.k==='bmi'&&bc?`計算 ${bc.toFixed(1)}`:lv!=null?`前回 ${cmFmt(m,lv)}`:m.ph}"></label>`};
+  const tiles=CM.map(m=>{const ks=cmKeys(m.k),n=ks.length,v=n?cmGet(m.k,ks[n-1]):null,pv=n>1?cmGet(m.k,ks[n-2]):null,d=pv!=null?+(v-pv).toFixed(m.dec):null,j=cmJudge(m,v);
+    return `<button class="cm-t ${cmSel===m.k?'on':''}" style="--c:${m.sc||m.col}" onclick="cmSel='${m.k}';render()"><span class="l">${m.s||m.n}</span>
+      <b class="num">${cmFmt(m,v)}<small>${m.u?' '+m.u:''}</small></b>
+      <span class="d ${good(m,d)}">${d!=null?'前回比 '+dt(m,d):n?'':'記録なし'}</span>${j?`<span class="j ${j[1]}">${j[0]}</span>`:''}</button>`}).join('');
+  const sm=cmDef(cmSel);
   return `${waSchedule()}
   <section class="card">
     <input type="date" class="field" value="${waDate}" max="${TODAY()}" onchange="waDate=this.value;render()">
     <div class="muted" style="margin-top:6px">${waIsDay(waDate)?`<span style="color:var(--b)">● ${waMd(waDate)}は計測日です</span>`:`${waMd(waDate)}は計測日ではありませんが、記録できます`}</div>
-    <div class="winput">
-      <button onclick="waStep(-0.5)" aria-label="0.5cm減らす">−</button>
-      <input id="wav" type="number" inputmode="decimal" step="0.1" value="${cv===''?'':(+cv).toFixed(1)}" placeholder="85.0">
-      <span class="u">cm</span>
-      <button onclick="waStep(0.5)" aria-label="0.5cm増やす">＋</button>
-    </div>
-    <button class="btn" onclick="saveWaist()">${S.waist[waDate]!=null?'腹囲を更新':'腹囲を記録'}</button>
-    <div class="muted" style="margin-top:10px;font-size:12px">測り方：朝、立った姿勢で軽く息を吐いたときに、<b>おへその高さ</b>でメジャーを水平に巻きます。毎回同じ条件で測りましょう。</div>
+    <div class="cm-grid">${CM.map(fld).join('')}</div>
+    <button class="btn" onclick="cmSave()">${has?'この日の記録を更新':'記録する'}</button>
+    ${has?`<button class="btn sub" style="margin-top:8px" onclick="cmDel()">この日の記録を削除</button>`:''}
+    <div class="muted" style="margin-top:10px;font-size:12px">測った項目だけ入力すれば大丈夫です。腹囲は朝、立った姿勢で軽く息を吐いたときに<b>おへその高さ</b>で測ります。体組成計は体内の水分で値が変わるので、<b>毎回同じ時間帯（朝食前など）</b>に測りましょう。</div>
   </section>
-  <div class="stats" style="grid-template-columns:1fr 1fr">
-    <div class="stat"><div class="l">最新${n?`（${+ks[n-1].slice(5,7)}/${+ks[n-1].slice(8)}）`:''}</div><div class="v num">${last!=null?last.toFixed(1):'—'}<small style="font-size:11px"> cm</small></div></div>
-    <div class="stat"><div class="l">基準（${S.profile.sex==='female'?'女性':'男性'}）</div><div class="v num">${ref}<small style="font-size:11px"> cm未満</small></div>${last!=null?`<div class="l" style="font-size:11px;color:${last<ref?'var(--pos)':'var(--warn)'}">${last<ref?`基準より ${(ref-last).toFixed(1)}cm 下`:`基準より ${(last-ref).toFixed(1)}cm 上`}</div>`:''}</div>
-    <div class="stat"><div class="l">前回比</div><div class="v num ${dc(prev!=null?last-prev:null)}">${dt(prev!=null?r1(last-prev):null)}<small style="font-size:11px"> cm</small></div></div>
-    <div class="stat"><div class="l">はじめから</div><div class="v num ${dc(n>1?last-first:null)}">${dt(n>1?r1(last-first):null)}<small style="font-size:11px"> cm</small></div>${n>1?`<div class="l" style="font-size:11px">${+ks[0].slice(5,7)}/${+ks[0].slice(8)}の${first.toFixed(1)}cmから</div>`:''}</div>
-  </div>
-  <div class="h2">推移</div>
+  <div class="h2">最新の値 <span style="font-size:12px;color:var(--dim)">（タップでグラフを切り替え）</span></div>
+  <div class="cm-tiles">${tiles}</div>
+  <div class="h2">推移：${sm.n}</div>
   <section class="card">
     <div class="chips">${[[90,'3か月'],[180,'半年'],[365,'1年'],[0,'全期間']].map(([d,l])=>`<button class="chip ${waRange===d?'on':''}" onclick="waRange=${d};render()">${l}</button>`).join('')}</div>
-    ${waChart()}
-    <div class="muted" style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px"><span><span style="color:var(--d)">●</span> 腹囲</span><span><span style="color:var(--warn)">┅</span> 基準 ${ref}cm</span><span><span style="color:rgba(60,201,166,.6)">━</span> 体重（参考）</span></div>
+    ${cmChart(sm)}
+    <div class="muted" style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px"><span><span style="color:${sm.sc||sm.col}">●</span> ${sm.n}</span>${sm.refs().map(r=>`<span><span style="color:var(--warn)">┅</span> ${esc(r.t)}</span>`).join('')}<span><span style="color:rgba(60,201,166,.6)">━</span> 体重（参考）</span></div>
   </section>
   <div class="h2">記録一覧 <span style="font-size:12px;color:var(--dim)">（タップで訂正・削除）</span></div>
-  <section class="card">${n?`<ul class="list">${ks.slice().reverse().map((k,i,a)=>{const v=S.waist[k],pv=a[i+1]!=null?S.waist[a[i+1]]:null,d=pv!=null?r1(v-pv):null,w=S.weights[k];
-    return `<li class="tap" onclick="openRec('waist','${k}')"><span style="flex:1">${fmtDate(k)}${parse(k).getDay()===6?'':' <span class="low-tag old">土曜以外</span>'}${w!=null?`<small class="muted" style="display:block;font-size:11.5px">体重 ${w.toFixed(1)}kg</small>`:''}</span>${d!=null?`<span class="num ${dc(d)}" style="font-size:12.5px;margin-right:8px">${dt(d)}</span>`:''}<b class="num">${v.toFixed(1)} cm</b><span class="ed">${IC.pen}</span></li>`}).join('')}</ul>`
+  <section class="card">${ds.length?`<ul class="list">${ds.slice().reverse().map(k=>`<li class="tap" onclick="waDate='${k}';render();window.scrollTo({top:0,behavior:'smooth'})"><div style="flex:1;min-width:0">
+      <div>${fmtDate(k)}${parse(k).getDay()===6?'':' <span class="low-tag old">土曜以外</span>'}</div>
+      <div class="cm-row">${CM.filter(m=>cmGet(m.k,k)!=null).map(m=>`<span>${m.s||m.n} <b class="num">${cmFmt(m,cmGet(m.k,k))}</b>${m.u==='%'?'%':m.u==='cm'?'cm':''}</span>`).join('')}</div></div><span class="ed">${IC.pen}</span></li>`).join('')}</ul>`
     :'<div class="muted">まだ記録がありません。次の計測日に測って記録しましょう。</div>'}</section>`;
 }
-function waStep(d){const e=$('#wav');e.value=(Math.max(40,(+e.value||waKeys().length&&S.waist[waKeys().slice(-1)[0]]||85)+d)).toFixed(1)}
-function saveWaist(){
-  const v=r1(+$('#wav').value);if(!($('#wav').value!==''&&v>=40&&v<=200)){toast('腹囲を正しく入力してください（cm）');return}
-  if(!S.waistBase)S.waistBase=waBase(); // 計測日の基準を固定
-  const pk=waKeys().filter(k=>k<waDate),pv=pk.length?S.waist[pk[pk.length-1]]:null;
-  S.waist[waDate]=v;save();render();
-  toast(`${fmtDate(waDate)}　腹囲 ${v.toFixed(1)}cmを記録しました${pv!=null?`（前回比 ${v-pv>0?'+':''}${(v-pv).toFixed(1)}cm）`:''}`);
+function cmSave(){
+  const vals={};let bad=null,any=false;
+  for(const m of CM){const e=$('#cm_'+m.k);if(!e)continue;const raw=e.value.trim();if(raw===''){vals[m.k]=null;continue}
+    const v=+raw;if(!(v>=m.min&&v<=m.max)){bad=m;break}vals[m.k]=m.dec?r1(v):Math.round(v);any=true}
+  if(bad){toast(`${bad.n}を正しく入力してください（${bad.min}〜${bad.max}${bad.u}）`);return}
+  if(!any&&!cmHas(waDate)){toast('測った項目を入力してください');return}
+  if(!S.waistBase)S.waistBase=waBase();
+  if(vals.waist!=null)S.waist[waDate]=vals.waist;else delete S.waist[waDate];
+  const c={};for(const m of CM)if(m.k!=='waist'&&vals[m.k]!=null)c[m.k]=vals[m.k];
+  if(Object.keys(c).length)S.comp[waDate]=c;else delete S.comp[waDate];
+  save();render();toast(any?`${fmtDate(waDate)}の腹囲・体組成を記録しました`:'この日の記録を削除しました');
 }
-function waChart(){
-  let ks=waKeys();if(waRange){const from=addDays(TODAY(),-waRange);ks=ks.filter(k=>k>=from)}
+function cmDel(){if(!confirm(`${fmtDate(waDate)}の腹囲・体組成の記録を削除しますか？`))return;delete S.waist[waDate];delete S.comp[waDate];save();render();toast('削除しました')}
+function cmChart(m0){const m={...m0,col:m0.sc||m0.col};
+  let ks=cmKeys(m.k);if(waRange){const from=addDays(TODAY(),-waRange);ks=ks.filter(k=>k>=from)}
   if(ks.length<2)return `<div class="muted" style="padding:40px 0;text-align:center">${ks.length?'2回分以上記録すると':'記録すると'}グラフが表示されます</div>`;
-  const W=340,H=210,L=34,R=34,T=22,B=26,ref=waRef();
+  const W=340,H=210,L=38,R=34,T=22,B=26,refs=m.refs();
   const t0=parse(ks[0]).getTime(),t1=parse(ks[ks.length-1]).getTime(),span=Math.max(t1-t0,864e5);
-  const vals=ks.map(k=>S.waist[k]);
-  let lo=Math.min(...vals,ref),hi=Math.max(...vals,ref);const pd=Math.max((hi-lo)*0.18,1);lo-=pd;hi+=pd;
+  const vals=ks.map(k=>cmGet(m.k,k));
+  let lo=Math.min(...vals),hi=Math.max(...vals);refs.forEach(r=>{if(Math.abs(r.v-(lo+hi)/2)<(hi-lo+1)*1.5){lo=Math.min(lo,r.v);hi=Math.max(hi,r.v)}});
+  const pd=Math.max((hi-lo)*0.18,m.dec?0.5:10);lo-=pd;hi+=pd;
   const X=t=>L+(t-t0)/span*(W-L-R),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
-  // 体重（参考・右の目盛り）
   const wk=wKeys().filter(k=>k>=ks[0]&&k<=ks[ks.length-1]);let wl='',wax='';
   if(wk.length>1){const wv=wk.map(k=>S.weights[k]);let a=Math.min(...wv),b=Math.max(...wv);const p2=Math.max((b-a)*0.18,0.5);a-=p2;b+=p2;
     const Yw=v=>T+(b-v)/(b-a)*(H-T-B);
-    wl=`<path d="${wk.map((k,i)=>(i?'L':'M')+X(parse(k).getTime()).toFixed(1)+' '+Yw(S.weights[k]).toFixed(1)).join(' ')}" fill="none" stroke="rgba(60,201,166,.45)" stroke-width="1.4" stroke-linejoin="round"/>`;
+    wl=`<path d="${wk.map((k,i)=>(i?'L':'M')+X(parse(k).getTime()).toFixed(1)+' '+Yw(S.weights[k]).toFixed(1)).join(' ')}" fill="none" stroke="rgba(60,201,166,.4)" stroke-width="1.3" stroke-linejoin="round"/>`;
     for(let i=0;i<=3;i++){const v=a+(b-a)*i/3;wax+=`<text x="${W-R+5}" y="${Yw(v)+4}" font-size="9.5" font-family="DM Sans,sans-serif" fill="rgba(60,201,166,.7)">${v.toFixed(1)}</text>`}
     wax+=`<text x="${W-2}" y="${T-8}" text-anchor="end" font-size="9.5" fill="rgba(60,201,166,.7)">体重kg</text>`}
-  let grid='';for(let i=0;i<=3;i++){const v=lo+(hi-lo)*i/3,y=Y(v);grid+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.06)"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="10" font-family="DM Sans,sans-serif" fill="var(--dim)">${v.toFixed(0)}</text>`}
-  grid+=`<text x="${L-6}" y="${T-8}" text-anchor="end" font-size="9.5" fill="var(--dim)">cm</text>`;
+  let grid='';for(let i=0;i<=3;i++){const v=lo+(hi-lo)*i/3,y=Y(v);grid+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.06)"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="10" font-family="DM Sans,sans-serif" fill="var(--dim)">${m.dec&&hi-lo<6?v.toFixed(1):Math.round(v)}</text>`}
+  if(m.u)grid+=`<text x="${L-6}" y="${T-8}" text-anchor="end" font-size="9.5" fill="var(--dim)">${m.u}</text>`;
   let xl='';for(let i=0;i<=3;i++){const t=t0+span*i/3,d=new Date(t);xl+=`<text x="${X(t)}" y="${H-8}" text-anchor="${i===0?'start':i===3?'end':'middle'}" font-size="10" font-family="DM Sans,sans-serif" fill="var(--dim)">${d.getMonth()+1}/${d.getDate()}</text>`}
-  const rl=`<line x1="${L}" x2="${W-R}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="4 4"/><text x="${L+4}" y="${Y(ref)-5}" font-size="10" font-weight="700" fill="var(--warn)">基準 ${ref}</text>`;
-  const pts=ks.map(k=>[X(parse(k).getTime()),Y(S.waist[k])]);
+  const rl=refs.filter(r=>r.v>lo&&r.v<hi).map(r=>`<line x1="${L}" x2="${W-R}" y1="${Y(r.v)}" y2="${Y(r.v)}" stroke="var(--warn)" stroke-width="1.3" stroke-dasharray="4 4"/><text x="${L+4}" y="${Y(r.v)-5}" font-size="10" font-weight="700" fill="var(--warn)">${esc(r.t)}</text>`).join('');
+  const pts=ks.map(k=>[X(parse(k).getTime()),Y(cmGet(m.k,k))]);
   const line=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
   const showLab=pts.length<=16;
-  const dots=pts.map((p,i)=>{const isL=i===pts.length-1;return `<circle cx="${p[0]}" cy="${p[1]}" r="${isL?5:3.2}" fill="${isL?'var(--card)':'var(--d)'}" stroke="var(--d)" stroke-width="${isL?2.5:0}"/>`+
-    ((showLab||isL)&&(isL||Math.abs(p[0]-pts[pts.length-1][0])>28)?`<text x="${p[0]}" y="${p[1]-9}" text-anchor="${i===0?'start':isL?'end':'middle'}" font-size="${isL?11:10}" font-weight="${isL?700:400}" font-family="DM Sans,sans-serif" fill="${isL?'var(--d)':'var(--sub)'}">${vals[i].toFixed(1)}</text>`:'')}).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="腹囲の推移グラフ">${grid}${xl}${rl}${wl}${wax}
-    <path d="${line}" fill="none" stroke="var(--d)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
+  const dots=pts.map((p,i)=>{const isL=i===pts.length-1;return `<circle cx="${p[0]}" cy="${p[1]}" r="${isL?5:3.2}" fill="${isL?'var(--card)':m.col}" stroke="${m.col}" stroke-width="${isL?2.5:0}"/>`+
+    ((showLab||isL)&&(isL||Math.abs(p[0]-pts[pts.length-1][0])>28)?`<text x="${p[0]}" y="${p[1]-9}" text-anchor="${i===0?'start':isL?'end':'middle'}" font-size="${isL?11:10}" font-weight="${isL?700:400}" font-family="DM Sans,sans-serif" fill="${isL?m.col:'var(--sub)'}">${cmFmt(m,vals[i])}</text>`:'')}).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${m.n}の推移グラフ">${grid}${xl}${rl}${wl}${wax}
+    <path d="${line}" fill="none" stroke="${m.col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
 }
-
+/* レポート用 */
+function rpCmKeys(to){const from=addDays(to,-180);return cmDays().filter(d=>d>=from&&d<=to)}
+function rpCmChart(m,to,W=335,H=112){
+  const ks=cmKeys(m.k).filter(d=>d>=addDays(to,-180)&&d<=to),[c,x]=rpCanvas(W,H),L=40,R=12,T=20,B=22;
+  x.font=`bold 11px ${RPF}`;x.fillStyle='#1F2A37';x.textAlign='left';x.textBaseline='top';x.fillText(`${m.n}${m.u?`（${m.u}）`:''}`,2,0);
+  if(!ks.length){x.font=`11px ${RPF}`;x.fillStyle='#8A96A3';x.textAlign='center';x.textBaseline='middle';x.fillText('記録なし',W/2,H/2);return c}
+  const vals=ks.map(k=>cmGet(m.k,k)),refs=m.refs();
+  let lo=Math.min(...vals),hi=Math.max(...vals);refs.forEach(r=>{if(Math.abs(r.v-(lo+hi)/2)<(hi-lo+1)*1.5){lo=Math.min(lo,r.v);hi=Math.max(hi,r.v)}});
+  const pd=Math.max((hi-lo)*0.15,m.dec?0.5:10);lo-=pd;hi+=pd;
+  rpAxes(x,W,H,L,R,T,B,lo,hi,3,v=>m.dec&&hi-lo<6?v.toFixed(1):String(Math.round(v)));
+  const t0=parse(ks[0]).getTime(),t1=parse(ks[ks.length-1]).getTime(),span=Math.max(t1-t0,864e5),one=ks.length===1;
+  const X=k=>one?(L+W-R)/2:L+8+(parse(k).getTime()-t0)/span*(W-L-R-16),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  refs.filter(r=>r.v>lo&&r.v<hi).forEach(r=>{x.strokeStyle='#D64545';x.setLineDash([4,3]);x.lineWidth=1;x.beginPath();x.moveTo(L,Y(r.v));x.lineTo(W-R,Y(r.v));x.stroke();x.setLineDash([]);
+    x.font=`bold 9px ${RPF}`;x.fillStyle='#D64545';x.textAlign='left';x.textBaseline='bottom';x.fillText(r.t,L+4,Y(r.v)-2)});
+  x.strokeStyle=m.col;x.lineWidth=2;x.beginPath();ks.forEach((k,i)=>{const px=X(k),py=Y(vals[i]);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+  ks.forEach((k,i)=>{x.fillStyle=m.col;x.beginPath();x.arc(X(k),Y(vals[i]),i===ks.length-1?4:2.6,0,Math.PI*2);x.fill()});
+  const lk=ks[ks.length-1];x.font=`bold 10.5px ${RPF}`;x.fillStyle=m.col;x.textAlign=one?'center':'right';x.textBaseline='bottom';x.fillText(cmFmt(m,vals[vals.length-1]),Math.min(X(lk)+(one?0:4),W-R),Y(vals[vals.length-1])-6);
+  x.font=`9.5px ${RPF}`;x.fillStyle='#8A96A3';x.textBaseline='top';const md=k=>`${+k.slice(5,7)}/${+k.slice(8)}`;
+  x.textAlign='left';x.fillText(md(ks[0]),L,H-B+5);if(!one){x.textAlign='right';x.fillText(md(lk),W-R,H-B+5)}
+  return c;
+}
+function rpCmComments(to){
+  const out=[];
+  for(const m of CM){const ks=cmKeys(m.k).filter(d=>d>=addDays(to,-180)&&d<=to);if(!ks.length)continue;
+    const v=cmGet(m.k,ks[ks.length-1]),f=cmGet(m.k,ks[0]),j=cmJudge(m,v),d=+(v-f).toFixed(m.dec);
+    let t=`${m.n}は${cmFmt(m,v)}${m.u}`;
+    if(ks.length>1)t+=`（${+ks[0].slice(5,7)}/${+ks[0].slice(8)}から${d>0?'+':''}${d.toFixed(m.dec)}${m.u}${d===0?'':(m.down?d<0:d>0)?'、良い変化です':'、注意したい変化です'}）`;
+    if(j)t+=j[1]==='ok'?`。基準の範囲内です`:`。${m.k==='visc'?`内臓脂肪レベルが${j[0]}（10以上はやや高い）`:m.k==='bmi'?`BMIは${j[0]}の範囲（25以上が肥満）`:m.k==='mus'?`骨格筋率が標準より${j[0]}`:`${j[0]}（${m.refs()[0].t}）`}です`;
+    out.push(t+'。');
+  }
+  return out;
+}
 
 /* ========== 食事の品名の一括変換 ========== */
 const NM_VAR=[['御飯','ごはん'],['ご飯','ごはん'],['白飯','ごはん'],['味噌','みそ'],['玉子','たまご'],['卵','たまご'],['豆腐','とうふ'],['納豆','なっとう'],['牛乳','ぎゅうにゅう'],['珈琲','こーひー'],['林檎','りんご'],['蜜柑','みかん'],['胡瓜','きゅうり'],['人参','にんじん'],['玉葱','たまねぎ'],['葱','ねぎ'],['海苔','のり'],['饂飩','うどん'],['蕎麦','そば'],['鮭','さけ'],['鯖','さば'],['茄子','なす'],['南瓜','かぼちゃ'],['大根','だいこん'],['生姜','しょうが'],['焼き','やき'],['焼','やき'],['揚げ','あげ'],['煮物','にもの'],['お握り','おにぎり'],['御握り','おにぎり'],['麺','めん']];
@@ -2251,7 +2334,8 @@ function advSummary(from,to){
       最高:`${B.maxS.s}/${B.maxS.d}`,基準135_85以上の回数:B.over,脈拍平均:B.pulse?Math.round(B.pulse):null}:'記録なし',
     体重:W.keys.length?{最初:`${W.firstD} ${W.first}kg`,最新:`${W.lastD} ${W.last}kg`,増減kg:r(W.diff),週あたりkg:W.pace!=null?Math.round(W.pace*100)/100:null,
       BMI:W.bmi?r(W.bmi):null,今月の目標体重kg:W.goal}:'記録なし',
-    腹囲:(()=>{const a=waKeys().filter(k=>k<=to),b=a.filter(k=>k>=from);if(!a.length)return '記録なし';return {測り方:'隔週の土曜日に計測',基準cm:waRef(),最新:`${a[a.length-1]} ${S.waist[a[a.length-1]]}cm`,期間中の記録:b.map(k=>`${k} ${S.waist[k]}cm`),最初の記録:`${a[0]} ${S.waist[a[0]]}cm`}})()
+    腹囲と体組成:(()=>{const a=cmDays().filter(k=>k<=to);if(!a.length)return '記録なし';const row=k=>k+' '+CM.filter(m=>cmGet(m.k,k)!=null).map(m=>m.n+cmFmt(m,cmGet(m.k,k))+m.u).join(' ');
+      return {測り方:'隔週の土曜日に計測（体組成計）',腹囲の基準cm:waRef(),最新:row(a[a.length-1]),期間中の記録:a.filter(k=>k>=from).map(row),最初の記録:row(a[0])}})()
   };
 }
 
@@ -2623,6 +2707,7 @@ const RP_CSS=`
 .rp-bar .rg{position:absolute;top:0;bottom:0;background:rgba(30,158,128,.18);border-left:1px dashed #1E9E80;border-right:1px dashed #1E9E80}
 .rp-bar .mk{position:absolute;top:-3px;width:4px;height:18px;border-radius:2px;margin-left:-2px}
 .rp-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.rp-cmg{display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;margin-top:14px}
 .rp-tbl{width:100%;border-collapse:collapse;font-size:11.5px}
 .rp-tbl th{background:#F1F4F7;color:#4B5563;font-weight:700;padding:6px 6px;text-align:right;white-space:nowrap}
 .rp-tbl th:first-child,.rp-tbl td:first-child{text-align:left}
@@ -2726,6 +2811,18 @@ function rpBuildPages(s){
       <div class="rp-box" style="margin-top:14px"><b>体重の見方</b><ul><li>体重は水分や食事で1日に1kg前後動きます。日々の上下より、週単位の流れ（7日間の平均）を見ましょう。</li><li>1か月の減量は、今の体重の5%以内（1週間に0.5〜1kg程度）が無理のない目安です。</li><li>毎朝、トイレの後・朝食の前など、同じ条件で量ると比べやすくなります。</li></ul></div>`;
     pages.push(`${head}<div class="rp-sub" style="--a:#1E9E80;margin-top:0">体重の評価 ${gBadge(Wt.grade)}</div>${wHtml}`);
   }
+  /* --- 腹囲・体組成 --- */
+  {const ks=rpCmKeys(s.to);if(ks.length){const rows=ks.slice(-6);
+    pages.push(`${head}<div class="rp-sub" style="--a:#8B5CF6;margin-top:0">腹囲・体組成<span class="rp-cap" style="margin:0 0 0 auto;font-weight:500">2週間に1回・土曜日に計測／${s.single?'この日':'期間の最後'}までの半年間</span></div>
+    <table class="rp-tbl"><thead><tr><th>計測日</th>${CM.map(m=>`<th>${m.s||m.n}${m.u?`<br><span style="font-weight:500">${m.u}</span>`:''}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map(k=>`<tr class="${parse(k).getDay()===6?'sat':''}"><td>${fmtDate(k)}</td>${CM.map(m=>{const v=cmGet(m.k,k),j=cmJudge(m,v);return `<td style="${j&&j[1]!=='ok'?'color:#D64545;font-weight:700':''}">${cmFmt(m,v)}</td>`}).join('')}</tr>`).join('')}
+    ${rows.length>1?`<tr><td style="font-weight:700">前回比</td>${CM.map(m=>{const a=rows.filter(k=>cmGet(m.k,k)!=null);if(a.length<2)return '<td>—</td>';const d=+(cmGet(m.k,a[a.length-1])-cmGet(m.k,a[a.length-2])).toFixed(m.dec);return `<td style="font-weight:700;color:${d===0?'#1F2A37':(m.down?d<0:d>0)?'#1E9E6A':'#D64545'}">${d>0?'+':''}${d.toFixed(m.dec)}</td>`}).join('')}</tr>`:''}
+    </tbody></table>
+    <div class="rp-cap" style="margin-top:4px">赤字は基準を外れている値です。前回比は、緑が良い変化、赤が注意したい変化です。</div>
+    <div class="rp-cmg" style="gap:6px 20px;margin-top:10px">${CM.map(m=>`<div id="rpc-cm-${m.k}"></div>`).join('')}</div>
+    <div class="rp-box" style="margin-top:12px"><b>腹囲・体組成の評価</b><ul>${rpCmComments(s.to).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>
+    <div class="rp-cap" style="margin-top:8px">体組成計の値は、体内の水分や測る時間帯で変わります。1回ごとの上下より、数回分の流れを見ましょう。体重が減っても骨格筋率が下がる場合は、たんぱく質の量と筋トレを見直しましょう。</div>`);
+  }}
   /* --- ランキング --- */
   if(M.nM){
     const RK=[['kcal','エネルギー','kcal','#6B7785'],['p','たんぱく質','g','#1E9E80'],['f','脂質','g','#D9A21B'],['c','炭水化物','g','#3D7BEA']];
@@ -2789,6 +2886,7 @@ async function makeReport(){
     }
     if(s.bp.reads.length&&s.days.length>1)put('rpc-bp',rpBPChart(s));
     if(s.W.keys.length)put('rpc-wt',rpWChart(s));
+    if(rpCmKeys(s.to).length)CM.forEach(m=>put('rpc-cm-'+m.k,rpCmChart(m,s.to)));
     if(s.st.n&&s.days.length>1)put('rpc-st',rpBars(s.st.vals,labels,{h:160,days:s.days,line:s.st.goal,lineLabel:`目標 ${s.st.goal.toLocaleString()}`,color:v=>v>=s.st.goal?'#1E9E80':'#7FA9F0',fmt:v=>Math.round(v).toLocaleString(),valLabel:v=>v.toLocaleString()}));
     if(document.fonts&&document.fonts.ready)await document.fonts.ready;
     const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
@@ -2871,7 +2969,7 @@ function viewSettings(){
     <button class="btn sub" style="margin-top:10px" onclick="rcCheck(true)">消えた記録を探して元に戻す</button>
     <button class="btn warn" style="margin-top:10px" onclick="if(confirm('すべての記録を削除します。よろしいですか？\n（健康診断の結果ファイルも削除されます）')){S=def();save();['-rescue','-snap','-snapday','-rescue-used','-before-restore','-snap-used','-hkundo','-nmundo'].forEach(k=>{try{localStorage.removeItem(KEY+k)}catch(e){}});FDB.clear().catch(()=>{});render();toast('すべて削除しました')}">すべてのデータを削除</button>
   </section>
-  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.26　食品の値は目安です</p>`;
+  <p class="muted" style="text-align:center;margin-top:18px">からだノート v1.27　食品の値は目安です</p>`;
 }
 async function testAI(){
   const gem=S.provider!=='claude';
@@ -2903,7 +3001,7 @@ function render(){
   $('#nav').innerHTML=TABS.map(([k,e,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';wVal=null;wDate=null;render();scrollTo(0,0)">${e}${l}</button>`).join('');
 }
 /* ========== 消えたデータの復元 ========== */
-const RC_MAPS=[['meals','食事'],['weights','体重'],['waist','腹囲'],['steps','歩数'],['bp','血圧']];
+const RC_MAPS=[['meals','食事'],['weights','体重'],['waist','腹囲'],['comp','体組成'],['steps','歩数'],['bp','血圧']];
 function rcSource(manual){ // 控えのうち、今のデータにない日が多いほうを使う
   let best=null;
   for(const k of manual?['-rescue','-snap','-rescue-used']:['-rescue']){try{const raw=localStorage.getItem(KEY+k);if(!raw)continue;const d=sanitizeState(JSON.parse(raw));
